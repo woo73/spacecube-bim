@@ -27,20 +27,38 @@ def load_and_merge_sheets(uploaded_file, file_extension: str) -> pd.DataFrame:
         
     return df_raw
 
-def validate_and_clean_data(df: pd.DataFrame) -> tuple[bool, str, pd.DataFrame]:
+def validate_and_clean_data(df: pd.DataFrame) -> tuple[bool, list, pd.DataFrame]:
     """
     校验源数据是否包含必填列，并对算量数值列进行空值(NaN)填0的容错处理。
-    返回: (是否通过, 错误提示信息, 清洗后的DataFrame)
+    返回: (是否继续执行, 警告信息列表, 清洗后的DataFrame)
     """
-    # 1. 校验必填项
+    warnings = []
+    
+    # 1. 弱校验必填项 (不阻断流程)
     if REQUIRED_SOURCE_COLUMNS:
+        # 找出哪些必填列在整个大表中完全不存在
         missing_cols = [col for col in REQUIRED_SOURCE_COLUMNS if col not in df.columns]
         if missing_cols:
-            error_msg = f"数据校验失败：缺失全局必填公共属性 [ {', '.join(missing_cols)} ]。请检查源文件。"
-            return False, error_msg, df
+            warnings.append(f"⚠️ 警告：整个文件中缺失推荐字段 [ {', '.join(missing_cols)} ]，这可能会导致部分算量规则无法匹配。")
+            
+        # 找出哪些 Sheet 缺失了已有的必填列
+        # 即使大表有这个列，但某些 Sheet 可能全为空 (NaN)
+        for col in REQUIRED_SOURCE_COLUMNS:
+            if col in df.columns:
+                # 检查每个 sheet 中该列是否全部为 NaN
+                sheets_missing_col = df[df[col].isna()].groupby('[源Sheet名称]').size()
+                sheets_total = df.groupby('[源Sheet名称]').size()
+                
+                # 如果某个 sheet 中该列的 NaN 数量等于该 sheet 的总行数，说明该 sheet 原本就没有这个字段
+                problematic_sheets = []
+                for sheet in sheets_total.index:
+                    if sheet in sheets_missing_col and sheets_missing_col[sheet] == sheets_total[sheet]:
+                        problematic_sheets.append(sheet)
+                        
+                if problematic_sheets:
+                    warnings.append(f"⚠️ 提示：字段 [{col}] 在以下构件表(Sheet)中缺失：{', '.join(problematic_sheets)}")
             
     # 2. 算量字段容错填充 (将可能的数值列 NaN 替换为 0)
-    # 这里我们采用一个启发式的做法：尝试将列名中包含“面积”、“个数”、“体积”、“长度”的列填 0
     numeric_keywords = ['面积', '个数', '数量', '体积', '长度']
     cols_to_fill = [col for col in df.columns if any(kw in str(col) for kw in numeric_keywords)]
     
@@ -48,4 +66,4 @@ def validate_and_clean_data(df: pd.DataFrame) -> tuple[bool, str, pd.DataFrame]:
         # 将 NaN 替换为 0
         df[col] = df[col].fillna(0)
         
-    return True, "校验与清洗完成", df
+    return True, warnings, df

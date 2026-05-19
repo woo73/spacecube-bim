@@ -30,13 +30,19 @@ def main():
                 df_raw = load_and_merge_sheets(uploaded_file, file_extension)
             
             # 2. 数据校验与清洗（容错补0）
-            is_valid, msg, df_clean = validate_and_clean_data(df_raw)
+            is_valid, warnings, df_clean = validate_and_clean_data(df_raw)
             
             if not is_valid:
-                st.error(msg)
+                st.error("数据处理发生严重错误，已中止。")
                 return
                 
             st.success(f"✅ 文件上传、多Sheet合并及解析成功！共读取到 {len(df_clean)} 条构件数据。")
+            
+            # 展示警告信息（不阻断流程）
+            if warnings:
+                with st.expander("👀 查看数据缺失提示 (点击展开)"):
+                    for w in warnings:
+                        st.warning(w)
             
             # 展示数据预览
             st.subheader("📊 源数据预览 (已合并宽表)")
