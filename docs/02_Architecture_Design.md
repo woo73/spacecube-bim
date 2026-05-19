@@ -73,8 +73,12 @@ SpaceCube/
 ```
 
 ## 5. 数据流设计详述 (Data Flow Details)
-1. **输入阶段**：用户通过 `app.py` 上传文件。系统利用 `pandas.read_excel()` 将其转化为 DataFrame (df_raw)。
-2. **校验阶段**：`validator.py` 检查 df_raw 是否包含配置文件 `settings.py` 中定义的 `REQUIRED_SOURCE_COLUMNS`。
+1. **输入阶段**：用户通过 `app.py` 上传文件。
+    *   对于多Sheet的Excel文件，使用 `pd.read_excel(sheet_name=None)` 读取所有Sheet构成的字典。
+    *   通过 `pd.concat(..., ignore_index=True)` 执行 Outer Join 合并，取表头并集拼接为统一的宽表 DataFrame (`df_raw`)，并在合并过程中注入 `[源Sheet名称]` 作为血缘追踪字段。
+2. **校验与清洗阶段**：
+    *   `validator.py` 检查 `df_raw` 是否包含配置文件 `settings.py` 中定义的全局公共必填项 `REQUIRED_SOURCE_COLUMNS`。
+    *   针对数值计算列（面积、个数等），使用 `fillna(0)` 进行空值替换，防止异构表头导致的算量错误。
 3. **引擎处理**：
     *   `rule_engine.py` 接收验证后的 df_raw。
     *   **分流**：根据 ` mappings.py` 中定义的分类规则，将 df_raw 拆分为 df_area (面积类) 和 df_count (个数类)。
