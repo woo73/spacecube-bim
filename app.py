@@ -50,7 +50,8 @@ def main():
             else:
                 df_display = df_clean[df_clean['[源Sheet名称]'] == selected_sheet]
                 
-            st.dataframe(df_display.head(100), use_container_width=True)
+            # 修复无法横向滚动的问题：使用 st.dataframe 且不强制限制列宽，让表格自然溢出并产生滚动条
+            st.dataframe(df_display.head(100))
             
             # 分隔线
             st.markdown("---")
