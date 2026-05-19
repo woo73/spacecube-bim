@@ -1,0 +1,83 @@
+# BIM算量中台 - 系统架构设计文档 (Architecture Design)
+
+## 1. 架构设计原则
+基于“零代码基础用户个人自用”的业务上下文，本系统的架构设计遵循以下原则：
+*   **极简部署**：摒弃前后端分离的复杂微服务架构，采用纯Python单体架构，免去数据库安装与配置。
+*   **高内聚低耦合**：界面展示（UI）、核心逻辑（Rule Engine）、配置文件（Config）严格分离。即便未来算量规则发生变更，也不需要修改界面层代码。
+*   **高性能数据处理**：依托底层 C 语言编写的 Pandas 引擎，保障十万级数据聚合的秒级响应。
+
+## 2. 技术栈选型 (Tech Stack)
+*   **核心语言**：`Python 3.9+`
+*   **数据处理引擎**：`Pandas`（业内最成熟的数据清洗、聚合与透视分析框架）。
+*   **UI/前端框架**：`Streamlit`（无需HTML/JS，通过Python脚本直接渲染现代化响应式Web页面，自带文件上传与数据展示组件）。
+*   **Excel读写库**：`openpyxl` (处理.xlsx文件的依赖)。
+
+## 3. 系统逻辑架构 (Logical Architecture)
+
+系统采用典型的三层架构设计：
+
+```mermaid
+graph TD
+    %% 展示层
+    subgraph UI Layer (Streamlit)
+        A[BIM构件明细表] -->|Upload| B(Web交互界面)
+        B -->|Download| C[标准工程量清单]
+    end
+    
+    %% 核心处理层
+    subgraph Core Processing Layer (Pandas)
+        D[Validator: 数据校验与清洗]
+        E[Rule Engine: 分流、聚合、计算]
+        F[Exporter: 字段组装与格式化]
+        
+        B -.->|Data| D
+        D -->|Valid Data| E
+        E -->|Aggregated Data| F
+        F -.->|Result DataFrame| B
+    end
+    
+    %% 配置与数据层
+    subgraph Configuration Layer
+        G[(settings.py: 全局表头/字段定义)]
+        H[(mappings.py: 算量分类与映射字典)]
+        
+        G -.-> F
+        H -.-> E
+    end
+```
+
+## 4. 目录结构设计 (Directory Structure)
+
+建立清晰的工程目录，确保代码职责单一：
+
+```text
+SpaceCube/
+│
+├── app.py                 # 【展示层】主入口文件，负责Streamlit页面的渲染与交互逻辑。
+├── requirements.txt       # 【依赖管理】列出系统运行所需的Python包。
+│
+├── core/                  # 【处理层】算量中台的“大脑”
+│   ├── __init__.py
+│   ├── validator.py       # 负责拦截格式错误、校验必填字段（如所属房间、族名称）。
+│   ├── rule_engine.py     # 负责实现按条件分组(GroupBy)、面积/个数求和、核心字段的拼接与计算。
+│   └── exporter.py        # 负责按照22个标准字段对DataFrame进行重排、重命名，并转换为Excel流。
+│
+├── config/                # 【配置层】业务规则字典
+│   ├── __init__.py
+│   ├── settings.py        # 定义标准输出的22个列名列表。
+│   └── mappings.py        # 存放诸如“哪些关键字属于面积类算量”、“编码与科目的映射关系”等静态字典。
+│
+└── data/                  # 【数据层】(可选)
+    ├── sample/            # 存放测试用的示例BIM清单。
+    └── output/            # 存放系统生成的日志或临时结果。
+```
+
+## 5. 数据流设计详述 (Data Flow Details)
+1. **输入阶段**：用户通过 `app.py` 上传文件。系统利用 `pandas.read_excel()` 将其转化为 DataFrame (df_raw)。
+2. **校验阶段**：`validator.py` 检查 df_raw 是否包含配置文件 `settings.py` 中定义的 `REQUIRED_SOURCE_COLUMNS`。
+3. **引擎处理**：
+    *   `rule_engine.py` 接收验证后的 df_raw。
+    *   **分流**：根据 ` mappings.py` 中定义的分类规则，将 df_raw 拆分为 df_area (面积类) 和 df_count (个数类)。
+    *   **聚合**：使用 `df.groupby().agg()` 对相应的主键进行聚合求和。
+    *   **合并与衍生**：将两部分结果合并，并根据映射规则生成 `清单名称`、`清单详细描述` 等衍生字段。
+4. **输出阶段**：`exporter.py` 选取指定的22列，使用 `to_excel()` 转换为内存中的 BytesIO 流，交由 `app.py` 的下载按钮提供给用户。
