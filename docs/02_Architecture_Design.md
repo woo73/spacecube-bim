@@ -20,29 +20,29 @@
 graph TD
     %% 展示层
     subgraph UI Layer (Streamlit)
-        A[BIM构件明细表] -->|Upload| B(Web交互界面)
+        A1[BIM构件明细表] -->|Upload 1| B(Web交互界面)
+        A2[材料做法字典表] -->|Upload 2| B
         B -->|Download| C[标准工程量清单]
     end
     
     %% 核心处理层
     subgraph Core Processing Layer (Pandas)
         D[Validator: 数据校验与清洗]
-        E[Rule Engine: 分流、聚合、计算]
+        E[Rule Engine: 分流、聚合、双表联动匹配]
         F[Exporter: 字段组装与格式化]
         
-        B -.->|Data| D
-        D -->|Valid Data| E
-        E -->|Aggregated Data| F
+        B -.->|BIM Data| D
+        B -.->|Dict Data| E
+        D -->|Valid BIM Data| E
+        E -->|Aggregated & Joined Data| F
         F -.->|Result DataFrame| B
     end
     
     %% 配置与数据层
     subgraph Configuration Layer
         G[(settings.py: 全局表头/字段定义)]
-        H[(mappings.py: 算量分类与映射字典)]
         
         G -.-> F
-        H -.-> E
     end
 ```
 
@@ -73,15 +73,15 @@ SpaceCube/
 ```
 
 ## 5. 数据流设计详述 (Data Flow Details)
-1. **输入阶段**：用户通过 `app.py` 上传文件。
-    *   对于多Sheet的Excel文件，使用 `pd.read_excel(sheet_name=None)` 读取所有Sheet构成的字典。
-    *   通过 `pd.concat(..., ignore_index=True)` 执行 Outer Join 合并，取表头并集拼接为统一的宽表 DataFrame (`df_raw`)，并在合并过程中注入 `[源Sheet名称]` 作为血缘追踪字段。
+1. **输入阶段**：用户通过 `app.py` 依次上传两个文件：
+    *   **BIM构件明细表**：对于多Sheet的Excel文件，使用 `pd.read_excel(sheet_name=None)` 读取所有Sheet构成的字典。通过 `pd.concat(..., ignore_index=True)` 执行 Outer Join 合并。
+    *   **材料做法字典表**：读取为 DataFrame (`df_dict`)。
 2. **校验与清洗阶段**：
-    *   `validator.py` 检查 `df_raw` 是否包含配置文件 `settings.py` 中定义的全局公共必填项 `REQUIRED_SOURCE_COLUMNS`。
+    *   `validator.py` 检查 `df_raw` 是否包含配置文件 `settings.py` 中定义的全局公共必填项 `REQUIRED_SOURCE_COLUMNS`（包含外键 `材料做法`）。
     *   针对数值计算列（面积、个数等），使用 `fillna(0)` 进行空值替换，防止异构表头导致的算量错误。
-3. **引擎处理**：
-    *   `rule_engine.py` 接收验证后的 df_raw。
-    *   **分流**：根据 ` mappings.py` 中定义的分类规则，将 df_raw 拆分为 df_area (面积类) 和 df_count (个数类)。
-    *   **聚合**：使用 `df.groupby().agg()` 对相应的主键进行聚合求和。
-    *   **合并与衍生**：将两部分结果合并，并根据映射规则生成 `清单名称`、`清单详细描述` 等衍生字段。
+3. **引擎处理（双表联动）**：
+    *   `rule_engine.py` 接收验证后的 df_raw 及 df_dict。
+    *   **聚合**：使用 `df.groupby().agg()` 对相应的主键（包含 `材料做法`）进行聚合求和。
+    *   **联动匹配 (Join)**：通过 `pd.merge()`，将聚合后的 BIM 表与 `df_dict` 基于 `材料做法` == `做法名称` 进行 Left Join。
+    *   **合并与衍生**：提取字典表中的 `分层做法` 映射到 `清单详细描述` 等字段。
 4. **输出阶段**：`exporter.py` 选取指定的22列，使用 `to_excel()` 转换为内存中的 BytesIO 流，交由 `app.py` 的下载按钮提供给用户。
