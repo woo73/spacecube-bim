@@ -20,19 +20,21 @@
 graph TD
     %% 展示层
     subgraph UI Layer (Streamlit)
-        A1[BIM构件明细表] -->|Upload 1| B(Web交互界面)
-        A2[材料做法字典表] -->|Upload 2| B
-        B -->|Download| C[标准工程量清单]
+         A1[BIM构件明细表] -->|Upload 1| B(Web交互界面)
+         A2[材料表] -->|Upload 2| B
+         A3[材料做法表] -->|Upload 3| B
+         B -->|Download| C[标准工程量清单]
     end
     
     %% 核心处理层
     subgraph Core Processing Layer (Pandas)
         D[Validator: 数据校验与清洗]
-        E[Rule Engine: 分流、聚合、双表联动匹配]
+        E[Rule Engine: 分流、聚合、三表联动匹配]
         F[Exporter: 字段组装与格式化]
         
         B -.->|BIM Data| D
-        B -.->|Dict Data| E
+         B -.->|Mat Data| E
+         B -.->|Method Data| E
         D -->|Valid BIM Data| E
         E -->|Aggregated & Joined Data| F
         F -.->|Result DataFrame| B
@@ -73,15 +75,19 @@ SpaceCube/
 ```
 
 ## 5. 数据流设计详述 (Data Flow Details)
-1. **输入阶段**：用户通过 `app.py` 依次上传两个文件：
+1. **输入阶段**：用户通过 `app.py` 依次上传三个文件：
     *   **BIM构件明细表**：对于多Sheet的Excel文件，使用 `pd.read_excel(sheet_name=None)` 读取所有Sheet构成的字典。通过 `pd.concat(..., ignore_index=True)` 执行 Outer Join 合并。
-    *   **材料做法字典表**：读取为 DataFrame (`df_dict`)。
+    *   **材料表**：读取为 DataFrame (`df_material`)。
+    *   **材料做法表**：读取为 DataFrame (`df_method`)。
 2. **校验与清洗阶段**：
     *   `validator.py` 检查 `df_raw` 是否包含配置文件 `settings.py` 中定义的全局公共必填项 `REQUIRED_SOURCE_COLUMNS`（包含外键 `材料做法`）。
     *   针对数值计算列（面积、个数等），使用 `fillna(0)` 进行空值替换，防止异构表头导致的算量错误。
-3. **引擎处理（双表联动）**：
-    *   `rule_engine.py` 接收验证后的 df_raw 及 df_dict。
+3. **引擎处理（三表联动）**：
+    *   `rule_engine.py` 接收验证后的 df_raw、df_material 及 df_method。
     *   **聚合**：使用 `df.groupby().agg()` 对相应的主键（包含 `材料做法`）进行聚合求和。
-    *   **联动匹配 (Join)**：通过 `pd.merge()`，将聚合后的 BIM 表与 `df_dict` 基于 `材料做法` == `做法名称` 进行 Left Join。
+    *   **三表联动匹配 (Join)**：
+        1. 通过 `pd.merge()`，将聚合后的 BIM 表与 `df_method` 基于 `材料做法` == `做法名称` 进行 Left Join。
+        2. 再基于 `材料编号` 字段 Left Join `df_material`。
+    *   **降级取值**：若材料做法表未配置 `规格` 或 `材料名称`，系统自动从材料表中降级提取相应字段。
     *   **合并与衍生**：提取字典表中的 `分层做法` 映射到 `清单详细描述` 等字段。
 4. **输出阶段**：`exporter.py` 选取指定的22列，使用 `to_excel()` 转换为内存中的 BytesIO 流，交由 `app.py` 的下载按钮提供给用户。
