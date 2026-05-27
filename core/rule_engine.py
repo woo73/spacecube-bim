@@ -1,0 +1,157 @@
+import pandas as pd
+import numpy as np
+
+def aggregate_bim_components(df_bim: pd.DataFrame) -> pd.DataFrame:
+    group_keys = ['所属房间 [Room]', '族名称', '材料做法']
+    existing_keys = [k for k in group_keys if k in df_bim.columns]
+
+    if not existing_keys:
+        raise ValueError("BIM表中缺少必要的分组字段（所属房间 [Room]、族名称、材料做法）")
+
+    quantity_keywords = ['面积', '个数', '数量', '体积', '长度']
+    quantity_cols = [c for c in df_bim.columns if any(kw in str(c) for kw in quantity_keywords)]
+
+    agg_dict = {}
+    for col in quantity_cols:
+        agg_dict[col] = 'sum'
+
+    for col in df_bim.columns:
+        if col in existing_keys or col in quantity_cols:
+            continue
+        if col.startswith('['):
+            continue
+        agg_dict[col] = 'first'
+
+    df_agg = df_bim.groupby(existing_keys, dropna=False).agg(agg_dict).reset_index()
+
+    total_qty = pd.Series(0.0, index=df_agg.index)
+    for col in quantity_cols:
+        if col in df_agg.columns:
+            total_qty = total_qty + df_agg[col].fillna(0)
+    df_agg['_工程量总计'] = total_qty
+
+    return df_agg, quantity_cols
+
+
+def determine_unit(df_agg: pd.DataFrame, quantity_cols: list) -> pd.Series:
+    units = pd.Series('', index=df_agg.index)
+
+    for col in quantity_cols:
+        col_lower = str(col).lower()
+        mask = df_agg[col] > 0
+        if '面积' in col_lower or 'area' in col_lower:
+            units[mask] = 'm2'
+        elif '个数' in col_lower or '数量' in col_lower or 'count' in col_lower or 'num' in col_lower:
+            units[mask] = '个'
+        elif '体积' in col_lower or 'volume' in col_lower:
+            units[mask] = 'm3'
+        elif '长度' in col_lower or 'length' in col_lower:
+            units[mask] = 'm'
+
+    units[units == ''] = '个'
+    return units
+
+
+def join_tables(df_agg: pd.DataFrame, df_material: pd.DataFrame,
+                df_method: pd.DataFrame, df_rule: pd.DataFrame) -> pd.DataFrame:
+
+    if '材料做法' not in df_agg.columns:
+        raise ValueError("BIM聚合表中缺少 '材料做法' 字段，无法进行双表联动")
+
+    join_keys_material = [c for c in df_material.columns if '材料编号' in str(c)]
+    join_keys_method = [c for c in df_method.columns if '材料编号' in str(c)]
+    material_key = join_keys_material[0] if join_keys_material else '材料编号'
+    method_material_key = join_keys_method[0] if join_keys_method else '材料编号'
+
+    if '做法名称' not in df_method.columns:
+        raise ValueError("材料做法表缺少 '做法名称' 字段")
+
+    df_joined = df_agg.merge(
+        df_method,
+        left_on='材料做法',
+        right_on='做法名称',
+        how='left',
+        suffixes=('', '_method')
+    )
+
+    df_joined = df_joined.merge(
+        df_material,
+        left_on=method_material_key,
+        right_on=material_key,
+        how='left',
+        suffixes=('', '_material')
+    )
+
+    if '做法名称' in df_rule.columns:
+        df_joined = df_joined.merge(
+            df_rule,
+            on='做法名称',
+            how='left',
+            suffixes=('', '_rule')
+        )
+
+    return df_joined
+
+
+def generate_boq_dataframe(df_joined: pd.DataFrame, quantity_cols: list) -> pd.DataFrame:
+    df_out = pd.DataFrame()
+
+    df_out['清单名称'] = df_joined.get('材料做法', pd.Series('', index=df_joined.index))
+    room_col = df_joined.get('所属房间 [Room]', pd.Series('', index=df_joined.index))
+    df_out['清单名称'] = df_out['清单名称'].fillna('').astype(str) + room_col.fillna('').astype(str)
+
+    df_out['清单详细描述'] = df_joined.get('分层做法', pd.Series('', index=df_joined.index))
+
+    df_out['供货方式'] = ''
+
+    df_out['工程量'] = df_joined.get('_工程量总计', 0)
+
+    units = determine_unit(df_joined, quantity_cols)
+    df_out['单位'] = units
+
+    df_out['主材费'] = 0.0
+    df_out['安装及其他费'] = 0.0
+    df_out['综合单价'] = df_out['主材费'] + df_out['安装及其他费']
+    df_out['价格'] = df_out['工程量'] * df_out['综合单价']
+
+    rule_map = {
+        '测算明细（工程）': '测算明细（工程）',
+        '测算明细（材料）': '测算明细（材料）',
+        '物资分类': '物资分类',
+        '物资品牌': '物资品牌',
+        '产品名称': '产品名称',
+        '关键字': '关键字',
+        '专业分类': '专业分类',
+        '科目': '科目',
+    }
+    for target_col, source_col in rule_map.items():
+        if source_col in df_joined.columns:
+            df_out[target_col] = df_joined[source_col]
+        else:
+            df_out[target_col] = ''
+
+    df_out['部位'] = df_joined.get('所属房间 [Room]', pd.Series('', index=df_joined.index))
+
+    spec = df_joined.get('规格', pd.Series('', index=df_joined.index)).fillna('')
+    mask_empty = spec == ''
+    if '规格_material' in df_joined.columns:
+        spec[mask_empty] = df_joined.loc[mask_empty, '规格_material'].fillna('')
+    mask_empty = spec == ''
+    spec[mask_empty] = df_joined.get('类型名称', pd.Series('', index=df_joined.index))[mask_empty].fillna('')
+    mask_empty = spec == ''
+    spec[mask_empty] = df_joined.get('族名称', pd.Series('', index=df_joined.index))[mask_empty].fillna('')
+    df_out['规格尺寸'] = spec
+
+    material_kind = df_joined.get('材料名称', pd.Series('', index=df_joined.index)).fillna('')
+    mask_empty = material_kind == ''
+    if '材料名称_material' in df_joined.columns:
+        material_kind[mask_empty] = df_joined.loc[mask_empty, '材料名称_material'].fillna('')
+    mask_empty = material_kind == ''
+    material_kind[mask_empty] = df_joined.get('材质 [Material]', pd.Series('', index=df_joined.index)).fillna('')
+    df_out['材料种类'] = material_kind
+
+    df_out['做法'] = df_joined.get('材料做法', pd.Series('', index=df_joined.index))
+
+    df_out['是否标准清单'] = '是'
+
+    return df_out
