@@ -91,5 +91,5 @@ SpaceCube/
         2. 基于 `材料编号` 字段 Left Join `df_material`。
         3. 基于 `做法名称` 字段 Left Join `df_rule`。
     *   **降级取值**：若材料做法表关联后某些字段为空，按优先级：材料表 → BIM 原生字段进行降级取值。
-    *   **字段映射**：按 `03_Field_Mapping_Rules.md` 定义的规则逐一生成22列。管理维度的分类字段（测算明细、科目等）统一取规则表。
+    *   **字段映射**：按 `04_Data_Schemas.md` 第三章定义的规则逐一生成22列。
 4. **输出阶段**：`exporter.py` 选取指定的22列，使用 `to_excel()` 转换为内存中的 BytesIO 流，交由 `app.py` 的下载按钮提供给用户。
