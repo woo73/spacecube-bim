@@ -1,12 +1,28 @@
 import pandas as pd
 import numpy as np
 
+def _find_room_column(df: pd.DataFrame) -> str | None:
+    candidates = ['所属房间 [Room]', '所属房间', 'Room', '房间']
+    for c in candidates:
+        if c in df.columns:
+            return c
+    for c in df.columns:
+        col_str = str(c)
+        if '房间' in col_str or 'room' in col_str.lower():
+            return c
+    return None
+
+
 def aggregate_bim_components(df_bim: pd.DataFrame) -> pd.DataFrame:
-    group_keys = ['所属房间 [Room]', '族名称', '材料做法']
+    room_col = _find_room_column(df_bim)
+    if room_col is None:
+        raise ValueError("BIM表中缺少房间/部位相关字段，无法分组聚合")
+
+    group_keys = [room_col, '族名称', '材料做法']
     existing_keys = [k for k in group_keys if k in df_bim.columns]
 
     if not existing_keys:
-        raise ValueError("BIM表中缺少必要的分组字段（所属房间 [Room]、族名称、材料做法）")
+        raise ValueError("BIM表中缺少必要的分组字段（房间、族名称、材料做法）")
 
     quantity_keywords = ['面积', '个数', '数量', '体积', '长度']
     quantity_cols = [c for c in df_bim.columns if any(kw in str(c) for kw in quantity_keywords)]
@@ -96,9 +112,11 @@ def join_tables(df_agg: pd.DataFrame, df_material: pd.DataFrame,
 def generate_boq_dataframe(df_joined: pd.DataFrame, quantity_cols: list) -> pd.DataFrame:
     df_out = pd.DataFrame()
 
+    room_col_name = _find_room_column(df_joined) or '所属房间 [Room]'
+    room_series = df_joined.get(room_col_name, pd.Series('', index=df_joined.index))
+
     df_out['清单名称'] = df_joined.get('材料做法', pd.Series('', index=df_joined.index))
-    room_col = df_joined.get('所属房间 [Room]', pd.Series('', index=df_joined.index))
-    df_out['清单名称'] = df_out['清单名称'].fillna('').astype(str) + room_col.fillna('').astype(str)
+    df_out['清单名称'] = df_out['清单名称'].fillna('').astype(str) + room_series.fillna('').astype(str)
 
     df_out['清单详细描述'] = df_joined.get('分层做法', pd.Series('', index=df_joined.index))
 
@@ -130,7 +148,7 @@ def generate_boq_dataframe(df_joined: pd.DataFrame, quantity_cols: list) -> pd.D
         else:
             df_out[target_col] = ''
 
-    df_out['部位'] = df_joined.get('所属房间 [Room]', pd.Series('', index=df_joined.index))
+    df_out['部位'] = room_series
 
     spec = df_joined.get('规格', pd.Series('', index=df_joined.index)).fillna('')
     mask_empty = spec == ''
