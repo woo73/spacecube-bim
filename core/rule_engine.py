@@ -2,7 +2,7 @@ import pandas as pd
 import numpy as np
 
 def _find_room_column(df: pd.DataFrame) -> str | None:
-    candidates = ['所属房间 [Room]', '所属房间', 'Room', '房间']
+    candidates = ['所属房间名称', '所属房间 [Room]', '所属房间', 'Room', '房间']
     for c in candidates:
         if c in df.columns:
             return c
@@ -116,7 +116,14 @@ def generate_boq_dataframe(df_joined: pd.DataFrame, quantity_cols: list) -> pd.D
     room_series = df_joined.get(room_col_name, pd.Series('', index=df_joined.index))
 
     df_out['清单名称'] = df_joined.get('材料做法', pd.Series('', index=df_joined.index))
-    df_out['清单名称'] = df_out['清单名称'].fillna('').astype(str) + room_series.fillna('').astype(str)
+    practice = df_out['清单名称'].fillna('').astype(str)
+    room = room_series.fillna('').astype(str)
+    has_practice = practice.str.strip() != ''
+    has_room = room.str.strip() != ''
+    both = has_practice & has_room
+    df_out['清单名称'] = practice
+    df_out.loc[both, '清单名称'] = practice[both] + '于' + room[both]
+    df_out.loc[~has_practice & has_room, '清单名称'] = room[~has_practice & has_room]
 
     df_out['清单详细描述'] = df_joined.get('分层做法', pd.Series('', index=df_joined.index))
 

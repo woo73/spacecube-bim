@@ -88,8 +88,8 @@ SpaceCube/
     *   **聚合**：使用 `df.groupby().agg()` 对相应的主键（包含 `材料做法`）进行聚合求和。
     *   **四表联动匹配 (Join)**：
         1. 通过 `pd.merge()`，将聚合后的 BIM 表与 `df_method` 基于 `材料做法` == `做法名称` 进行 Left Join。
-        2. 基于 `材料编号` 字段 Left Join `df_material`。
-        3. 基于 `做法名称` 字段 Left Join `df_rule`。
-    *   **降级取值**：若材料做法表关联后某些字段为空，按优先级：材料表 → BIM 原生字段进行降级取值。
-    *   **字段映射**：按 `04_Data_Schemas.md` 第三章定义的规则逐一生成22列。
+         2. 基于 `材料编号` 字段 Left Join `df_material`。
+         3. 基于 `做法名称` 字段 Left Join `df_rule`。
+     *   **降级取值**：按 `04_Data_Schemas.md` 3.4 章节定义的优先级。
+     *   **字段映射**：按 `04_Data_Schemas.md` 第三章定义。清单名称 = `材料做法` + `"于"` + `所属房间名称`。
 4. **输出阶段**：`exporter.py` 选取指定的22列，使用 `to_excel()` 转换为内存中的 BytesIO 流，交由 `app.py` 的下载按钮提供给用户。
