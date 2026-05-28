@@ -127,6 +127,7 @@ def generate_boq_dataframe(df_joined: pd.DataFrame, quantity_cols: list) -> pd.D
     df_out = pd.DataFrame()
 
     room_col_name = _find_room_column(df_joined) or '所属房间名称'
+    level_col_name = _find_level_column(df_joined) or '标高'
     room_series = df_joined.get(room_col_name, pd.Series('', index=df_joined.index))
 
     practice = df_joined.get('材料做法', pd.Series('', index=df_joined.index)).fillna('').astype(str)
@@ -189,10 +190,13 @@ def generate_boq_dataframe(df_joined: pd.DataFrame, quantity_cols: list) -> pd.D
     df_out['做法'] = df_joined.get('材料做法', pd.Series('', index=df_joined.index))
     df_out['是否标准清单'] = '是'
 
-    hierarchy_cols = ['楼栋', '标高', '户号', room_col_name, '族名称', '材料做法']
-    for hc in hierarchy_cols:
-        if hc in df_joined.columns and hc not in df_out.columns:
-            df_out[hc] = df_joined[hc]
+    hierarchy_cols = ['楼栋', level_col_name, '户号', room_col_name, '族名称', '材料做法']
+    hierarchy_output_names = ['楼栋', '标高', '户号', room_col_name, '族名称', '材料做法']
+    for out_name, src_name in zip(hierarchy_output_names, hierarchy_cols):
+        if src_name in df_joined.columns:
+            df_out[out_name] = df_joined[src_name]
+        else:
+            df_out[out_name] = ''
 
     return df_out
 
@@ -203,10 +207,19 @@ def build_hierarchy_keys(df_boq: pd.DataFrame) -> tuple[list, list, list, list]:
     unit_col = '户号' if '户号' in df_boq.columns else None
     room_col = _find_room_column(df_boq)
 
-    buildings = sorted(df_boq[building_col].dropna().unique().tolist()) if building_col else ['默认']
-    levels = sorted(df_boq[level_col].dropna().unique().tolist()) if level_col else ['默认']
-    units = sorted(df_boq[unit_col].dropna().unique().tolist()) if unit_col else ['默认']
-    rooms = sorted(df_boq[room_col].dropna().unique().tolist()) if room_col else ['默认']
+    def get_vals(col):
+        if col is None or col not in df_boq.columns:
+            return ['默认']
+        vals = df_boq[col].dropna().astype(str).str.strip()
+        vals = vals[vals != '']
+        if len(vals) == 0:
+            return ['默认']
+        return sorted(vals.unique().tolist())
+
+    buildings = get_vals(building_col) if building_col else ['默认']
+    levels = get_vals(level_col) if level_col else ['默认']
+    units = get_vals(unit_col) if unit_col else ['默认']
+    rooms = get_vals(room_col) if room_col else ['默认']
 
     return buildings, levels, units, rooms
 
