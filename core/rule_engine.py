@@ -1,6 +1,7 @@
 import pandas as pd
 import numpy as np
 
+
 def _find_room_column(df: pd.DataFrame) -> str | None:
     candidates = ['所属房间名称', '所属房间 [Room]', '所属房间', 'Room', '房间']
     for c in candidates:
@@ -13,16 +14,29 @@ def _find_room_column(df: pd.DataFrame) -> str | None:
     return None
 
 
+def _find_level_column(df: pd.DataFrame) -> str | None:
+    candidates = ['标高', 'Level', '基准楼层', '楼层']
+    for c in candidates:
+        if c in df.columns:
+            return c
+    for c in df.columns:
+        col_str = str(c).lower()
+        if '标高' in col_str or 'level' in col_str or '楼层' in col_str:
+            return c
+    return None
+
+
 def aggregate_bim_components(df_bim: pd.DataFrame) -> pd.DataFrame:
     room_col = _find_room_column(df_bim)
     if room_col is None:
         raise ValueError("BIM表中缺少房间/部位相关字段，无法分组聚合")
+    level_col = _find_level_column(df_bim)
 
-    group_keys = [room_col, '族名称', '材料做法']
-    existing_keys = [k for k in group_keys if k in df_bim.columns]
+    group_candidates = ['楼栋', '户号', room_col, '族名称', '材料做法']
+    if level_col:
+        group_candidates.insert(1, level_col)
 
-    if not existing_keys:
-        raise ValueError("BIM表中缺少必要的分组字段（房间、族名称、材料做法）")
+    existing_keys = [k for k in group_candidates if k in df_bim.columns]
 
     quantity_keywords = ['面积', '个数', '数量', '体积', '长度']
     quantity_cols = [c for c in df_bim.columns if any(kw in str(c) for kw in quantity_keywords)]
@@ -112,11 +126,10 @@ def join_tables(df_agg: pd.DataFrame, df_material: pd.DataFrame,
 def generate_boq_dataframe(df_joined: pd.DataFrame, quantity_cols: list) -> pd.DataFrame:
     df_out = pd.DataFrame()
 
-    room_col_name = _find_room_column(df_joined) or '所属房间 [Room]'
+    room_col_name = _find_room_column(df_joined) or '所属房间名称'
     room_series = df_joined.get(room_col_name, pd.Series('', index=df_joined.index))
 
-    df_out['清单名称'] = df_joined.get('材料做法', pd.Series('', index=df_joined.index))
-    practice = df_out['清单名称'].fillna('').astype(str)
+    practice = df_joined.get('材料做法', pd.Series('', index=df_joined.index)).fillna('').astype(str)
     room = room_series.fillna('').astype(str)
     has_practice = practice.str.strip() != ''
     has_room = room.str.strip() != ''
@@ -126,9 +139,7 @@ def generate_boq_dataframe(df_joined: pd.DataFrame, quantity_cols: list) -> pd.D
     df_out.loc[~has_practice & has_room, '清单名称'] = room[~has_practice & has_room]
 
     df_out['清单详细描述'] = df_joined.get('分层做法', pd.Series('', index=df_joined.index))
-
     df_out['供货方式'] = ''
-
     df_out['工程量'] = df_joined.get('_工程量总计', 0)
 
     units = determine_unit(df_joined, quantity_cols)
@@ -176,7 +187,35 @@ def generate_boq_dataframe(df_joined: pd.DataFrame, quantity_cols: list) -> pd.D
     df_out['材料种类'] = material_kind
 
     df_out['做法'] = df_joined.get('材料做法', pd.Series('', index=df_joined.index))
-
     df_out['是否标准清单'] = '是'
 
+    hierarchy_cols = ['楼栋', '标高', '户号', room_col_name, '族名称', '材料做法']
+    for hc in hierarchy_cols:
+        if hc in df_joined.columns and hc not in df_out.columns:
+            df_out[hc] = df_joined[hc]
+
     return df_out
+
+
+def build_hierarchy_keys(df_boq: pd.DataFrame) -> tuple[list, list, list, list]:
+    building_col = '楼栋' if '楼栋' in df_boq.columns else None
+    level_col = '标高' if '标高' in df_boq.columns else None
+    unit_col = '户号' if '户号' in df_boq.columns else None
+    room_col = _find_room_column(df_boq)
+
+    buildings = sorted(df_boq[building_col].dropna().unique().tolist()) if building_col else ['默认']
+    levels = sorted(df_boq[level_col].dropna().unique().tolist()) if level_col else ['默认']
+    units = sorted(df_boq[unit_col].dropna().unique().tolist()) if unit_col else ['默认']
+    rooms = sorted(df_boq[room_col].dropna().unique().tolist()) if room_col else ['默认']
+
+    return buildings, levels, units, rooms
+
+
+def get_components_for_row(df_bim: pd.DataFrame, boq_row: pd.Series, room_col_name: str) -> pd.DataFrame:
+    mask = pd.Series(True, index=df_bim.index)
+    for key in ['楼栋', '标高', '户号', '族名称', '材料做法']:
+        if key in df_bim.columns and key in boq_row.index:
+            mask = mask & (df_bim[key] == boq_row[key])
+    if room_col_name in df_bim.columns and room_col_name in boq_row.index:
+        mask = mask & (df_bim[room_col_name] == boq_row[room_col_name])
+    return df_bim[mask]

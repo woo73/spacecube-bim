@@ -2,7 +2,10 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 from core.validator import load_and_merge_sheets, validate_and_clean_data
-from core.rule_engine import aggregate_bim_components, join_tables, generate_boq_dataframe
+from core.rule_engine import (
+    aggregate_bim_components, join_tables, generate_boq_dataframe,
+    build_hierarchy_keys, get_components_for_row, _find_room_column
+)
 from core.exporter import to_excel_bytes
 
 
@@ -15,8 +18,7 @@ def read_uploaded_file(uploaded_file):
         return pd.read_csv(uploaded_file)
 
 
-def highlight_conflicts(df_boq: pd.DataFrame, df_joined: pd.DataFrame) -> pd.io.formats.style.Styler:
-
+def highlight_conflicts(df_boq: pd.DataFrame, df_joined: pd.DataFrame):
     empty_detail = df_boq['清单详细描述'].fillna('').astype(str).str.strip() == ''
     has_material_practice = df_joined.get('材料做法', pd.Series('', index=df_joined.index)).fillna('').astype(str).str.strip() != ''
     unmatched_method = empty_detail & has_material_practice
@@ -33,88 +35,122 @@ def highlight_conflicts(df_boq: pd.DataFrame, df_joined: pd.DataFrame) -> pd.io.
     def apply_style(row):
         styles = [''] * len(row)
         row_idx = row.name
-
         if unmatched_method.get(row_idx, False):
-            detail_idx = df_boq.columns.get_loc('清单详细描述')
-            styles[detail_idx] = 'background-color: #FF6B6B; color: white; font-weight: bold'
-
+            styles[df_boq.columns.get_loc('清单详细描述')] = 'background-color: #FF6B6B; color: white; font-weight: bold'
         if unmatched_rule.get(row_idx, False):
             for fld in rule_fields:
                 if fld in df_boq.columns:
-                    idx = df_boq.columns.get_loc(fld)
-                    styles[idx] = 'background-color: #FFD93D; color: #333'
-
+                    styles[df_boq.columns.get_loc(fld)] = 'background-color: #FFD93D; color: #333'
         return styles
 
-    styled = df_boq.style.apply(apply_style, axis=1)
-    return styled
+    return df_boq.style.apply(apply_style, axis=1)
+
+
+def show_hierarchy_browser(df_boq, df_bim):
+    buildings, levels, units, rooms = build_hierarchy_keys(df_boq)
+    room_col_name = _find_room_column(df_boq) or '所属房间名称'
+
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        sel_building = st.selectbox("🏢 楼栋", buildings, key='sel_building')
+    with col2:
+        sel_level = st.selectbox("📏 楼层", levels, key='sel_level')
+    with col3:
+        sel_unit = st.selectbox("🚪 户号", units, key='sel_unit')
+    with col4:
+        sel_room = st.selectbox("🛁 房间", rooms, key='sel_room')
+
+    mask = pd.Series(True, index=df_boq.index)
+    if '楼栋' in df_boq.columns and sel_building != '默认':
+        mask = mask & (df_boq['楼栋'] == sel_building)
+    if '标高' in df_boq.columns and sel_level != '默认':
+        mask = mask & (df_boq['标高'] == sel_level)
+    if '户号' in df_boq.columns and sel_unit != '默认':
+        mask = mask & (df_boq['户号'] == sel_unit)
+    if room_col_name in df_boq.columns and sel_room != '默认':
+        mask = mask & (df_boq[room_col_name] == sel_room)
+
+    df_filtered = df_boq[mask]
+    total_price = df_filtered['价格'].sum()
+
+    room_label = sel_room if sel_room != '默认' else '全部'
+    path_parts = [sel_building, sel_level, sel_unit, room_label]
+    path_parts = [p for p in path_parts if p != '默认']
+    path_str = ' > '.join(path_parts) if path_parts else '全部'
+
+    st.caption(f"📍 当前路径：{path_str}  |  📋 {len(df_filtered)} 条清单项  |  💰 合计 ¥{total_price:,.2f}")
+
+    display_cols = ['清单名称', '工程量', '单位', '综合单价', '价格', '部位']
+    display_cols = [c for c in display_cols if c in df_filtered.columns]
+
+    for idx, row in df_filtered.iterrows():
+        col_left, col_mid, col_right1, col_right2, col_right3, col_expand = st.columns([2, 1, 1, 1, 1, 1])
+        with col_left:
+            st.write(f"**{row.get('清单名称', '')}**")
+        qty = row.get('工程量', '')
+        unit = row.get('单位', '')
+        with col_mid:
+            st.write(f"{qty} {unit}")
+        with col_right1:
+            st.write(f"¥{row.get('综合单价', 0):,.2f}")
+        with col_right2:
+            st.write(f"¥{row.get('价格', 0):,.2f}")
+        with col_expand:
+            with st.expander("构件明细"):
+                components = get_components_for_row(df_bim, row, room_col_name)
+                if len(components) > 0:
+                    comp_cols = ['族名称', '类型名称']
+                    if room_col_name in components.columns:
+                        comp_cols.append(room_col_name)
+                    qty_cols = [c for c in components.columns if any(kw in str(c) for kw in ['面积', '个数', '体积', '长度'])]
+                    comp_cols.extend(qty_cols)
+                    comp_cols = [c for c in comp_cols if c in components.columns]
+                    st.dataframe(components[comp_cols], use_container_width=True, hide_index=True)
+                    st.caption(f"共 {len(components)} 个构件")
+                else:
+                    st.caption("未找到原始构件数据")
 
 
 def main():
-    st.set_page_config(
-        page_title="SpaceCube BIM算量中台",
-        page_icon="🧊",
-        layout="wide"
-    )
-
+    st.set_page_config(page_title="SpaceCube BIM算量中台", page_icon="🧊", layout="wide")
     st.title("🧊 SpaceCube BIM算量中台")
     st.markdown("---")
 
     col1, col2 = st.columns(2)
-
     with col1:
         st.subheader("📐 表A: BIM构件明细表")
-        bim_file = st.file_uploader(
-            "上传 Revit 导出的构件明细表 (Excel多Sheet / CSV)",
-            type=['xlsx', 'xls', 'csv'],
-            key='bim'
-        )
+        bim_file = st.file_uploader("上传 Revit 导出的构件明细表 (Excel多Sheet / CSV)", type=['xlsx', 'xls', 'csv'], key='bim')
         if bim_file:
             with st.expander("🔍 预览 BIM 构件明细表", expanded=False):
                 bim_ext = bim_file.name.split('.')[-1].lower()
                 df_bim_preview = load_and_merge_sheets(bim_file, bim_ext)
-                st.caption(f"共 {len(df_bim_preview)} 条记录  |  列数: {len(df_bim_preview.columns)}  |  列名: {', '.join(df_bim_preview.columns.tolist())}")
+                st.caption(f"共 {len(df_bim_preview)} 条  |  列数: {len(df_bim_preview.columns)}  |  列名: {', '.join(df_bim_preview.columns.tolist())}")
                 st.dataframe(df_bim_preview.head(200))
-
     with col2:
         st.subheader("📦 表B: 材料表")
-        material_file = st.file_uploader(
-            "上传材料基础主数据",
-            type=['xlsx', 'xls', 'csv'],
-            key='material'
-        )
+        material_file = st.file_uploader("上传材料基础主数据", type=['xlsx', 'xls', 'csv'], key='material')
         if material_file:
             with st.expander("🔍 预览 材料表", expanded=False):
                 df_mat_preview = read_uploaded_file(material_file)
-                st.caption(f"共 {len(df_mat_preview)} 条记录  |  列数: {len(df_mat_preview.columns)}  |  列名: {', '.join(df_mat_preview.columns.tolist())}")
+                st.caption(f"共 {len(df_mat_preview)} 条  |  列名: {', '.join(df_mat_preview.columns.tolist())}")
                 st.dataframe(df_mat_preview.head(200))
 
     col3, col4 = st.columns(2)
-
     with col3:
         st.subheader("🔧 表C: 材料做法表")
-        method_file = st.file_uploader(
-            "上传分层做法字典",
-            type=['xlsx', 'xls', 'csv'],
-            key='method'
-        )
+        method_file = st.file_uploader("上传分层做法字典", type=['xlsx', 'xls', 'csv'], key='method')
         if method_file:
             with st.expander("🔍 预览 材料做法表", expanded=False):
                 df_method_preview = read_uploaded_file(method_file)
-                st.caption(f"共 {len(df_method_preview)} 条记录  |  列数: {len(df_method_preview.columns)}  |  列名: {', '.join(df_method_preview.columns.tolist())}")
+                st.caption(f"共 {len(df_method_preview)} 条  |  列名: {', '.join(df_method_preview.columns.tolist())}")
                 st.dataframe(df_method_preview.head(200))
-
     with col4:
         st.subheader("🏷️ 表D: 做法分类规则表 (可选)")
-        rule_file = st.file_uploader(
-            "上传编码/科目/品牌分类规则",
-            type=['xlsx', 'xls', 'csv'],
-            key='rule'
-        )
+        rule_file = st.file_uploader("上传编码/科目/品牌分类规则", type=['xlsx', 'xls', 'csv'], key='rule')
         if rule_file:
             with st.expander("🔍 预览 做法分类规则表", expanded=False):
                 df_rule_preview = read_uploaded_file(rule_file)
-                st.caption(f"共 {len(df_rule_preview)} 条记录  |  列数: {len(df_rule_preview.columns)}  |  列名: {', '.join(df_rule_preview.columns.tolist())}")
+                st.caption(f"共 {len(df_rule_preview)} 条  |  列名: {', '.join(df_rule_preview.columns.tolist())}")
                 st.dataframe(df_rule_preview.head(200))
 
     st.markdown("---")
@@ -122,21 +158,17 @@ def main():
     required_uploaded = all([bim_file, material_file, method_file])
     if not required_uploaded:
         missing = []
-        if not bim_file:
-            missing.append("BIM构件明细表")
-        if not material_file:
-            missing.append("材料表")
-        if not method_file:
-            missing.append("材料做法表")
+        if not bim_file: missing.append("BIM构件明细表")
+        if not material_file: missing.append("材料表")
+        if not method_file: missing.append("材料做法表")
         st.info(f"📋 请上传全部必传源表。当前缺失: {', '.join(missing)}")
         return
 
     if st.button("🚀 一键生成工程量清单", type="primary", use_container_width=True):
-        with st.spinner("正在读取上传文件，请稍候..."):
+        with st.spinner("正在读取并处理数据，请稍候..."):
             bim_ext = bim_file.name.split('.')[-1].lower()
             df_bim_raw = load_and_merge_sheets(bim_file, bim_ext)
-            is_valid, warnings, df_bim = validate_and_clean_data(df_bim_raw)
-
+            is_valid, warnings, df_bim_clean = validate_and_clean_data(df_bim_raw)
             if not is_valid:
                 st.error("数据处理发生严重错误，已中止。")
                 return
@@ -145,10 +177,22 @@ def main():
             df_method = read_uploaded_file(method_file)
             df_rule = read_uploaded_file(rule_file) if rule_file else pd.DataFrame()
 
-        with st.spinner("正在执行算量聚合与四表联动映射..."):
-            df_agg, quantity_cols = aggregate_bim_components(df_bim)
+            df_agg, quantity_cols = aggregate_bim_components(df_bim_clean)
             df_joined = join_tables(df_agg, df_material, df_method, df_rule)
             df_boq = generate_boq_dataframe(df_joined, quantity_cols)
+
+            st.session_state['df_boq'] = df_boq
+            st.session_state['df_bim_clean'] = df_bim_clean
+            st.session_state['df_joined'] = df_joined
+            st.session_state['warnings'] = warnings
+            st.session_state['df_rule'] = df_rule
+
+    if 'df_boq' in st.session_state and 'df_bim_clean' in st.session_state:
+        df_boq = st.session_state['df_boq']
+        df_bim_clean = st.session_state['df_bim_clean']
+        df_joined = st.session_state['df_joined']
+        warnings = st.session_state['warnings']
+        df_rule = st.session_state['df_rule']
 
         st.success(f"✅ 工程量清单生成完毕！共生成 {len(df_boq)} 条清单项。")
 
@@ -157,23 +201,23 @@ def main():
                 for w in warnings:
                     st.warning(w)
 
+        st.markdown("---")
+        st.subheader("📊 分层汇总浏览")
+
+        show_hierarchy_browser(df_boq, df_bim_clean)
+
+        st.markdown("---")
+        st.subheader("📄 平表视图（完整 22 列）")
+
         unmatched = df_joined[df_joined['做法名称'].isna() & (df_joined['材料做法'].notna())]
         if len(unmatched) > 0:
-            unique_unmatched = unmatched['材料做法'].dropna().unique()
-            st.warning(f"⚠️ 有 {len(unique_unmatched)} 个材料做法在材料做法表中未找到匹配，清单详细描述将留空。")
+            st.warning(f"⚠️ 有 {len(unmatched['材料做法'].dropna().unique())} 个材料做法在材料做法表中未找到匹配。")
 
-        unmatched_rule = df_joined[df_joined.get('测算明细（工程）', pd.Series(dtype=object)).isna() & (df_joined['做法名称'].notna())]
+        unmatched_rule = df_joined[df_joined.get('测算明细（工程）', pd.Series(dtype=object)).isna() & df_joined['做法名称'].notna()]
         if len(unmatched_rule) > 0 and not df_rule.empty:
-            unique_rule_unmatched = unmatched_rule['做法名称'].dropna().unique()
-            if len(unique_rule_unmatched) > 0:
-                st.warning(f"⚠️ 有 {len(unique_rule_unmatched)} 个做法在分类规则表中未找到匹配，部分分类字段将留空。")
+            st.warning(f"⚠️ 有 {len(unmatched_rule['做法名称'].dropna().unique())} 个做法在分类规则表中未找到匹配。")
 
-        st.subheader("📊 工程量清单预览")
-        st.caption(
-            "色块说明：🔴 红色高亮 = 材料做法表未匹配（清单详细描述缺失）  |  "
-            "🟡 黄色高亮 = 分类规则表未匹配（测算明细/科目等缺失）"
-        )
-
+        st.caption("🔴 红色 = 材料做法未匹配  |  🟡 黄色 = 分类规则未匹配")
         styled_boq = highlight_conflicts(df_boq, df_joined)
         st.dataframe(styled_boq, use_container_width=True)
 
