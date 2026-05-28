@@ -1,10 +1,10 @@
 import streamlit as st
 import pandas as pd
-import numpy as np
 from core.validator import load_and_merge_sheets, validate_and_clean_data
 from core.rule_engine import (
     aggregate_bim_components, join_tables, generate_boq_dataframe,
-    build_hierarchy_keys, get_components_for_row, _find_room_column
+    build_hierarchy_keys, get_candidates_after_filter, filter_by_hierarchy,
+    get_components_for_row, _find_room_column
 )
 from core.exporter import to_excel_bytes
 
@@ -51,52 +51,57 @@ def show_hierarchy_browser(df_boq, df_bim):
     room_col_name = _find_room_column(df_boq) or '所属房间名称'
 
     col1, col2, col3, col4 = st.columns(4)
+
+    if 'h_building' not in st.session_state:
+        st.session_state['h_building'] = ['全部']
+    if 'h_level' not in st.session_state:
+        st.session_state['h_level'] = ['全部']
+    if 'h_unit' not in st.session_state:
+        st.session_state['h_unit'] = ['全部']
+    if 'h_room' not in st.session_state:
+        st.session_state['h_room'] = ['全部']
+
     with col1:
-        sel_building = st.selectbox("🏢 楼栋", buildings, key='sel_building')
+        sel_building = st.multiselect("🏢 楼栋", buildings, default=['全部'], key='h_building')
     with col2:
-        sel_level = st.selectbox("📏 楼层", levels, key='sel_level')
+        level_candidates, _, _ = get_candidates_after_filter(df_boq, sel_building, None, None)
+        levels_from = level_candidates if level_candidates else ['全部']
+        if st.session_state.get('h_level', ['全部']) != ['全部'] and st.session_state['h_level'][0] not in levels_from and '全部' not in st.session_state['h_level']:
+            st.session_state['h_level'] = ['全部']
+        sel_level = st.multiselect("📏 楼层", levels_from, key='h_level')
     with col3:
-        sel_unit = st.selectbox("🚪 户号", units, key='sel_unit')
+        _, unit_candidates, _ = get_candidates_after_filter(df_boq, sel_building, sel_level, None)
+        units_from = unit_candidates if unit_candidates else ['全部']
+        if st.session_state.get('h_unit', ['全部']) != ['全部'] and st.session_state['h_unit'][0] not in units_from and '全部' not in st.session_state['h_unit']:
+            st.session_state['h_unit'] = ['全部']
+        sel_unit = st.multiselect("🚪 户号", units_from, key='h_unit')
     with col4:
-        sel_room = st.selectbox("🛁 房间", rooms, key='sel_room')
+        _, _, room_candidates = get_candidates_after_filter(df_boq, sel_building, sel_level, sel_unit)
+        rooms_from = room_candidates if room_candidates else ['全部']
+        if st.session_state.get('h_room', ['全部']) != ['全部'] and st.session_state['h_room'][0] not in rooms_from and '全部' not in st.session_state['h_room']:
+            st.session_state['h_room'] = ['全部']
+        sel_room = st.multiselect("🛁 房间", rooms_from, key='h_room')
 
-    mask = pd.Series(True, index=df_boq.index)
-    if '楼栋' in df_boq.columns and sel_building != '默认':
-        mask = mask & (df_boq['楼栋'] == sel_building)
-    if '标高' in df_boq.columns and sel_level != '默认':
-        mask = mask & (df_boq['标高'] == sel_level)
-    if '户号' in df_boq.columns and sel_unit != '默认':
-        mask = mask & (df_boq['户号'] == sel_unit)
-    if room_col_name in df_boq.columns and sel_room != '默认':
-        mask = mask & (df_boq[room_col_name] == sel_room)
-
-    df_filtered = df_boq[mask]
+    df_filtered = filter_by_hierarchy(df_boq, sel_building, sel_level, sel_unit, sel_room)
     total_price = df_filtered['价格'].sum()
 
-    room_label = sel_room if sel_room != '默认' else '全部'
-    path_parts = [sel_building, sel_level, sel_unit, room_label]
-    path_parts = [p for p in path_parts if p != '默认']
-    path_str = ' > '.join(path_parts) if path_parts else '全部'
+    st.caption(f"📋 {len(df_filtered)} 条清单项  |  💰 合计 ¥{total_price:,.2f}")
 
-    st.caption(f"📍 当前路径：{path_str}  |  📋 {len(df_filtered)} 条清单项  |  💰 合计 ¥{total_price:,.2f}")
+    header_cols = st.columns([3, 1.5, 1.5, 1.5, 1])
+    header_cols[0].markdown("**清单名称**")
+    header_cols[1].markdown("**工程量**")
+    header_cols[2].markdown("**综合单价**")
+    header_cols[3].markdown("**价格**")
+    header_cols[4].markdown("**构件**")
 
-    display_cols = ['清单名称', '工程量', '单位', '综合单价', '价格', '部位']
-    display_cols = [c for c in display_cols if c in df_filtered.columns]
-
-    for idx, row in df_filtered.iterrows():
-        col_left, col_mid, col_right1, col_right2, col_right3, col_expand = st.columns([2, 1, 1, 1, 1, 1])
-        with col_left:
-            st.write(f"**{row.get('清单名称', '')}**")
-        qty = row.get('工程量', '')
-        unit = row.get('单位', '')
-        with col_mid:
-            st.write(f"{qty} {unit}")
-        with col_right1:
-            st.write(f"¥{row.get('综合单价', 0):,.2f}")
-        with col_right2:
-            st.write(f"¥{row.get('价格', 0):,.2f}")
-        with col_expand:
-            with st.expander("构件明细"):
+    for _, row in df_filtered.iterrows():
+        cols = st.columns([3, 1.5, 1.5, 1.5, 1])
+        cols[0].write(row.get('清单名称', ''))
+        cols[1].write(f"{row.get('工程量', '')} {row.get('单位', '')}")
+        cols[2].write(f"¥{row.get('综合单价', 0):,.2f}")
+        cols[3].write(f"¥{row.get('价格', 0):,.2f}")
+        with cols[4]:
+            with st.expander("明细"):
                 components = get_components_for_row(df_bim, row, room_col_name)
                 if len(components) > 0:
                     comp_cols = ['族名称', '类型名称']
@@ -186,6 +191,8 @@ def main():
             st.session_state['df_joined'] = df_joined
             st.session_state['warnings'] = warnings
             st.session_state['df_rule'] = df_rule
+            for k in ['h_building', 'h_level', 'h_unit', 'h_room']:
+                st.session_state[k] = ['全部']
 
     if 'df_boq' in st.session_state and 'df_bim_clean' in st.session_state:
         df_boq = st.session_state['df_boq']
@@ -207,7 +214,7 @@ def main():
         show_hierarchy_browser(df_boq, df_bim_clean)
 
         st.markdown("---")
-        st.subheader("📄 平表视图（完整 22 列）")
+        st.subheader("📄 平表视图（完整列 + 高亮 + 下载）")
 
         unmatched = df_joined[df_joined['做法名称'].isna() & (df_joined['材料做法'].notna())]
         if len(unmatched) > 0:

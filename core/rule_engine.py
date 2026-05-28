@@ -2,14 +2,14 @@ import pandas as pd
 import numpy as np
 
 
-def _find_room_column(df: pd.DataFrame) -> str | None:
-    candidates = ['所属房间名称', '所属房间 [Room]', '所属房间', 'Room', '房间']
+def _find_building_column(df: pd.DataFrame) -> str | None:
+    candidates = ['楼栋', '楼栋号', '楼号', '栋号', 'Building']
     for c in candidates:
         if c in df.columns:
             return c
     for c in df.columns:
-        col_str = str(c)
-        if '房间' in col_str or 'room' in col_str.lower():
+        col_str = str(c).lower()
+        if '楼' in col_str or '栋' in col_str or 'building' in col_str:
             return c
     return None
 
@@ -26,20 +26,54 @@ def _find_level_column(df: pd.DataFrame) -> str | None:
     return None
 
 
+def _find_unit_column(df: pd.DataFrame) -> str | None:
+    candidates = ['户号', '分户号', '户', 'Unit']
+    for c in candidates:
+        if c in df.columns:
+            return c
+    for c in df.columns:
+        col_str = str(c).lower()
+        if '户' in col_str or 'unit' in col_str:
+            return c
+    return None
+
+
+def _find_room_column(df: pd.DataFrame) -> str | None:
+    candidates = ['所属房间名称', '所属房间 [Room]', '所属房间', 'Room', '房间']
+    for c in candidates:
+        if c in df.columns:
+            return c
+    for c in df.columns:
+        col_str = str(c)
+        if '房间' in col_str or 'room' in col_str.lower():
+            return c
+    return None
+
+
 def aggregate_bim_components(df_bim: pd.DataFrame) -> pd.DataFrame:
+    building_col = _find_building_column(df_bim)
+    level_col = _find_level_column(df_bim)
+    unit_col = _find_unit_column(df_bim)
     room_col = _find_room_column(df_bim)
     if room_col is None:
         raise ValueError("BIM表中缺少房间/部位相关字段，无法分组聚合")
-    level_col = _find_level_column(df_bim)
 
-    group_candidates = ['楼栋', '户号', room_col, '族名称', '材料做法']
+    group_candidates = []
+    if building_col:
+        group_candidates.append(building_col)
     if level_col:
-        group_candidates.insert(1, level_col)
+        group_candidates.append(level_col)
+    if unit_col:
+        group_candidates.append(unit_col)
+    group_candidates.extend([room_col, '族名称', '材料做法'])
 
     existing_keys = [k for k in group_candidates if k in df_bim.columns]
 
     quantity_keywords = ['面积', '个数', '数量', '体积', '长度']
     quantity_cols = [c for c in df_bim.columns if any(kw in str(c) for kw in quantity_keywords)]
+
+    for col in quantity_cols:
+        df_bim[col] = pd.to_numeric(df_bim[col], errors='coerce').fillna(0)
 
     agg_dict = {}
     for col in quantity_cols:
@@ -57,8 +91,7 @@ def aggregate_bim_components(df_bim: pd.DataFrame) -> pd.DataFrame:
     total_qty = pd.Series(0.0, index=df_agg.index)
     for col in quantity_cols:
         if col in df_agg.columns:
-            qty_values = pd.to_numeric(df_agg[col], errors='coerce').fillna(0)
-            total_qty = total_qty + qty_values
+            total_qty = total_qty + df_agg[col].fillna(0)
     df_agg['_工程量总计'] = total_qty
 
     return df_agg, quantity_cols
@@ -66,7 +99,6 @@ def aggregate_bim_components(df_bim: pd.DataFrame) -> pd.DataFrame:
 
 def determine_unit(df_agg: pd.DataFrame, quantity_cols: list) -> pd.Series:
     units = pd.Series('', index=df_agg.index)
-
     for col in quantity_cols:
         col_lower = str(col).lower()
         qty_values = pd.to_numeric(df_agg[col], errors='coerce').fillna(0)
@@ -79,7 +111,6 @@ def determine_unit(df_agg: pd.DataFrame, quantity_cols: list) -> pd.Series:
             units[mask] = 'm3'
         elif '长度' in col_lower or 'length' in col_lower:
             units[mask] = 'm'
-
     units[units == ''] = '个'
     return units
 
@@ -98,37 +129,41 @@ def join_tables(df_agg: pd.DataFrame, df_material: pd.DataFrame,
 
     df_joined = df_agg.merge(
         df_method,
-        left_on='材料做法',
-        right_on='做法名称',
-        how='left',
-        suffixes=('', '_method')
+        left_on='材料做法', right_on='做法名称',
+        how='left', suffixes=('', '_method')
     )
-
     if not df_material.empty:
         df_joined = df_joined.merge(
-            df_material,
-            on='材料编号',
-            how='left',
-            suffixes=('', '_material')
+            df_material, on='材料编号',
+            how='left', suffixes=('', '_material')
         )
-
     if not df_rule.empty and '做法名称' in df_rule.columns:
         df_joined = df_joined.merge(
-            df_rule,
-            on='做法名称',
-            how='left',
-            suffixes=('', '_rule')
+            df_rule, on='做法名称',
+            how='left', suffixes=('', '_rule')
         )
-
     return df_joined
 
 
 def generate_boq_dataframe(df_joined: pd.DataFrame, quantity_cols: list) -> pd.DataFrame:
     df_out = pd.DataFrame()
 
+    building_col = _find_building_column(df_joined)
+    level_col = _find_level_column(df_joined)
+    unit_col = _find_unit_column(df_joined)
     room_col_name = _find_room_column(df_joined) or '所属房间名称'
-    level_col_name = _find_level_column(df_joined) or '标高'
     room_series = df_joined.get(room_col_name, pd.Series('', index=df_joined.index))
+
+    name_map = [
+        ('楼栋', building_col),
+        ('标高', level_col),
+        ('户号', unit_col),
+    ]
+    for out_name, src_name in name_map:
+        if src_name and src_name in df_joined.columns:
+            df_out[out_name] = df_joined[src_name]
+        else:
+            df_out[out_name] = ''
 
     practice = df_joined.get('材料做法', pd.Series('', index=df_joined.index)).fillna('').astype(str)
     room = room_series.fillna('').astype(str)
@@ -142,10 +177,7 @@ def generate_boq_dataframe(df_joined: pd.DataFrame, quantity_cols: list) -> pd.D
     df_out['清单详细描述'] = df_joined.get('分层做法', pd.Series('', index=df_joined.index))
     df_out['供货方式'] = ''
     df_out['工程量'] = df_joined.get('_工程量总计', 0)
-
-    units = determine_unit(df_joined, quantity_cols)
-    df_out['单位'] = units
-
+    df_out['单位'] = determine_unit(df_joined, quantity_cols)
     df_out['主材费'] = 0.0
     df_out['安装及其他费'] = 0.0
     df_out['综合单价'] = df_out['主材费'] + df_out['安装及其他费']
@@ -154,12 +186,9 @@ def generate_boq_dataframe(df_joined: pd.DataFrame, quantity_cols: list) -> pd.D
     rule_map = {
         '测算明细（工程）': '测算明细（工程）',
         '测算明细（材料）': '测算明细（材料）',
-        '物资分类': '物资分类',
-        '物资品牌': '物资品牌',
-        '产品名称': '产品名称',
-        '关键字': '关键字',
-        '专业分类': '专业分类',
-        '科目': '科目',
+        '物资分类': '物资分类', '物资品牌': '物资品牌',
+        '产品名称': '产品名称', '关键字': '关键字',
+        '专业分类': '专业分类', '科目': '科目',
     }
     for target_col, source_col in rule_map.items():
         if source_col in df_joined.columns:
@@ -190,38 +219,57 @@ def generate_boq_dataframe(df_joined: pd.DataFrame, quantity_cols: list) -> pd.D
     df_out['做法'] = df_joined.get('材料做法', pd.Series('', index=df_joined.index))
     df_out['是否标准清单'] = '是'
 
-    hierarchy_cols = ['楼栋', level_col_name, '户号', room_col_name, '族名称', '材料做法']
-    hierarchy_output_names = ['楼栋', '标高', '户号', room_col_name, '族名称', '材料做法']
-    for out_name, src_name in zip(hierarchy_output_names, hierarchy_cols):
-        if src_name in df_joined.columns:
-            df_out[out_name] = df_joined[src_name]
-        else:
-            df_out[out_name] = ''
-
     return df_out
 
 
 def build_hierarchy_keys(df_boq: pd.DataFrame) -> tuple[list, list, list, list]:
-    building_col = '楼栋' if '楼栋' in df_boq.columns else None
-    level_col = '标高' if '标高' in df_boq.columns else None
-    unit_col = '户号' if '户号' in df_boq.columns else None
-    room_col = _find_room_column(df_boq)
-
     def get_vals(col):
         if col is None or col not in df_boq.columns:
-            return ['默认']
+            return ['全部']
         vals = df_boq[col].dropna().astype(str).str.strip()
         vals = vals[vals != '']
         if len(vals) == 0:
-            return ['默认']
-        return sorted(vals.unique().tolist())
+            return ['全部']
+        unique = sorted(vals.unique().tolist())
+        return ['全部'] + unique
 
-    buildings = get_vals(building_col) if building_col else ['默认']
-    levels = get_vals(level_col) if level_col else ['默认']
-    units = get_vals(unit_col) if unit_col else ['默认']
-    rooms = get_vals(room_col) if room_col else ['默认']
-
+    buildings = get_vals('楼栋')
+    levels = get_vals('标高')
+    units = get_vals('户号')
+    rooms = get_vals(_find_room_column(df_boq) or '所属房间名称')
     return buildings, levels, units, rooms
+
+
+def filter_by_hierarchy(df_boq: pd.DataFrame, sel_building, sel_level, sel_unit, sel_room) -> pd.DataFrame:
+    mask = pd.Series(True, index=df_boq.index)
+
+    def apply_filter(col, selected):
+        if col not in df_boq.columns:
+            return
+        if selected is None or selected == [] or '全部' in selected:
+            return
+        mask[:] = mask & df_boq[col].astype(str).isin(selected)
+
+    apply_filter('楼栋', sel_building)
+    apply_filter('标高', sel_level)
+    apply_filter('户号', sel_unit)
+    room_col = _find_room_column(df_boq) or '所属房间名称'
+    apply_filter(room_col, sel_room)
+    return df_boq[mask]
+
+
+def get_candidates_after_filter(df_boq: pd.DataFrame, sel_building, sel_level, sel_unit) -> tuple[list, list, list]:
+    df_sub = filter_by_hierarchy(df_boq, sel_building, None, None, None)
+    level_candidates = ['全部'] + sorted(df_sub['标高'].dropna().astype(str).str.strip().unique().tolist()) if '标高' in df_sub.columns else ['全部']
+
+    df_sub = filter_by_hierarchy(df_boq, sel_building, sel_level, None, None)
+    unit_candidates = ['全部'] + sorted(df_sub['户号'].dropna().astype(str).str.strip().unique().tolist()) if '户号' in df_sub.columns else ['全部']
+
+    df_sub = filter_by_hierarchy(df_boq, sel_building, sel_level, sel_unit, None)
+    room_col = _find_room_column(df_boq) or '所属房间名称'
+    room_candidates = ['全部'] + sorted(df_sub[room_col].dropna().astype(str).str.strip().unique().tolist()) if room_col in df_sub.columns else ['全部']
+
+    return level_candidates, unit_candidates, room_candidates
 
 
 def get_components_for_row(df_bim: pd.DataFrame, boq_row: pd.Series, room_col_name: str) -> pd.DataFrame:
