@@ -27,7 +27,8 @@ def aggregate_bim_components(df_bim: pd.DataFrame) -> pd.DataFrame:
     total_qty = pd.Series(0.0, index=df_agg.index)
     for col in quantity_cols:
         if col in df_agg.columns:
-            total_qty = total_qty + df_agg[col].fillna(0)
+            qty_values = pd.to_numeric(df_agg[col], errors='coerce').fillna(0)
+            total_qty = total_qty + qty_values
     df_agg['_工程量总计'] = total_qty
 
     return df_agg, quantity_cols
@@ -38,7 +39,8 @@ def determine_unit(df_agg: pd.DataFrame, quantity_cols: list) -> pd.Series:
 
     for col in quantity_cols:
         col_lower = str(col).lower()
-        mask = df_agg[col] > 0
+        qty_values = pd.to_numeric(df_agg[col], errors='coerce').fillna(0)
+        mask = qty_values > 0
         if '面积' in col_lower or 'area' in col_lower:
             units[mask] = 'm2'
         elif '个数' in col_lower or '数量' in col_lower or 'count' in col_lower or 'num' in col_lower:
