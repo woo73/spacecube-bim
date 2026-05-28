@@ -167,10 +167,10 @@ def generate_boq_dataframe(df_joined: pd.DataFrame, quantity_cols: list) -> pd.D
     spec[mask_empty] = df_joined.get('族名称', pd.Series('', index=df_joined.index))[mask_empty].fillna('')
     df_out['规格尺寸'] = spec
 
-    material_kind = df_joined.get('材料名称', pd.Series('', index=df_joined.index)).fillna('')
+    material_kind = df_joined.get('材料种类', pd.Series('', index=df_joined.index)).fillna('')
     mask_empty = material_kind == ''
-    if '材料名称_material' in df_joined.columns:
-        material_kind[mask_empty] = df_joined.loc[mask_empty, '材料名称_material'].fillna('')
+    if '材料种类_material' in df_joined.columns:
+        material_kind[mask_empty] = df_joined.loc[mask_empty, '材料种类_material'].fillna('')
     mask_empty = material_kind == ''
     material_kind[mask_empty] = df_joined.get('材质 [Material]', pd.Series('', index=df_joined.index)).fillna('')
     df_out['材料种类'] = material_kind
