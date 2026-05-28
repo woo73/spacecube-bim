@@ -44,7 +44,7 @@ def main():
         )
 
     with col4:
-        st.subheader("🏷️ 表D: 做法分类规则表")
+        st.subheader("🏷️ 表D: 做法分类规则表 (可选)")
         rule_file = st.file_uploader(
             "上传编码/科目/品牌分类规则",
             type=['xlsx', 'xls', 'csv'],
@@ -53,8 +53,8 @@ def main():
 
     st.markdown("---")
 
-    all_uploaded = all([bim_file, material_file, method_file, rule_file])
-    if not all_uploaded:
+    required_uploaded = all([bim_file, material_file, method_file])
+    if not required_uploaded:
         missing = []
         if not bim_file:
             missing.append("BIM构件明细表")
@@ -62,9 +62,7 @@ def main():
             missing.append("材料表")
         if not method_file:
             missing.append("材料做法表")
-        if not rule_file:
-            missing.append("做法分类规则表")
-        st.info(f"📋 请上传全部四张源表。当前缺失: {', '.join(missing)}")
+        st.info(f"📋 请上传全部必传源表。当前缺失: {', '.join(missing)}")
         return
 
     if st.button("🚀 一键生成工程量清单", type="primary", use_container_width=True):
@@ -80,7 +78,7 @@ def main():
 
             df_material = pd.read_excel(material_file) if material_file.name.endswith(('.xlsx', '.xls')) else pd.read_csv(material_file)
             df_method = pd.read_excel(method_file) if method_file.name.endswith(('.xlsx', '.xls')) else pd.read_csv(method_file)
-            df_rule = pd.read_excel(rule_file) if rule_file.name.endswith(('.xlsx', '.xls')) else pd.read_csv(rule_file)
+            df_rule = pd.read_excel(rule_file) if rule_file and rule_file.name.endswith(('.xlsx', '.xls')) else (pd.read_csv(rule_file) if rule_file else pd.DataFrame())
 
         with st.spinner("正在执行算量聚合与四表联动映射..."):
 
@@ -103,7 +101,7 @@ def main():
             st.warning(f"⚠️ 有 {len(unique_unmatched)} 个材料做法在材料做法表中未找到匹配，清单详细描述将留空。")
 
         unmatched_rule = df_joined[df_joined.get('测算明细（工程）', pd.Series(dtype=object)).isna() & (df_joined['做法名称'].notna())]
-        if len(unmatched_rule) > 0:
+        if len(unmatched_rule) > 0 and not df_rule.empty:
             unique_rule_unmatched = unmatched_rule['做法名称'].dropna().unique()
             if len(unique_rule_unmatched) > 0:
                 st.warning(f"⚠️ 有 {len(unique_rule_unmatched)} 个做法在分类规则表中未找到匹配，部分分类字段将留空。")
