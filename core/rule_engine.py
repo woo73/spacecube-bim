@@ -86,7 +86,7 @@ def aggregate_bim_components(df_bim: pd.DataFrame) -> pd.DataFrame:
             continue
         agg_dict[col] = 'first'
 
-    df_agg = df_bim.groupby(existing_keys, dropna=False).agg(agg_dict).reset_index()
+    df_agg = df_bim.groupby(existing_keys, dropna=False, as_index=False).agg(agg_dict)
 
     total_qty = pd.Series(0.0, index=df_agg.index)
     for col in quantity_cols:
