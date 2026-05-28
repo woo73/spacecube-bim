@@ -58,15 +58,13 @@ def join_tables(df_agg: pd.DataFrame, df_material: pd.DataFrame,
                 df_method: pd.DataFrame, df_rule: pd.DataFrame) -> pd.DataFrame:
 
     if '材料做法' not in df_agg.columns:
-        raise ValueError("BIM聚合表中缺少 '材料做法' 字段，无法进行双表联动")
-
-    join_keys_material = [c for c in df_material.columns if '材料编号' in str(c)]
-    join_keys_method = [c for c in df_method.columns if '材料编号' in str(c)]
-    material_key = join_keys_material[0] if join_keys_material else '材料编号'
-    method_material_key = join_keys_method[0] if join_keys_method else '材料编号'
-
+        raise ValueError("BIM聚合表中缺少 '材料做法' 字段")
     if '做法名称' not in df_method.columns:
         raise ValueError("材料做法表缺少 '做法名称' 字段")
+    if '材料编号' not in df_method.columns:
+        raise ValueError("材料做法表缺少 '材料编号' 字段")
+    if not df_material.empty and '材料编号' not in df_material.columns:
+        raise ValueError(f"材料表缺少 '材料编号' 字段。当前列名: {list(df_material.columns)}")
 
     df_joined = df_agg.merge(
         df_method,
@@ -76,15 +74,15 @@ def join_tables(df_agg: pd.DataFrame, df_material: pd.DataFrame,
         suffixes=('', '_method')
     )
 
-    df_joined = df_joined.merge(
-        df_material,
-        left_on=method_material_key,
-        right_on=material_key,
-        how='left',
-        suffixes=('', '_material')
-    )
+    if not df_material.empty:
+        df_joined = df_joined.merge(
+            df_material,
+            on='材料编号',
+            how='left',
+            suffixes=('', '_material')
+        )
 
-    if '做法名称' in df_rule.columns:
+    if not df_rule.empty and '做法名称' in df_rule.columns:
         df_joined = df_joined.merge(
             df_rule,
             on='做法名称',
