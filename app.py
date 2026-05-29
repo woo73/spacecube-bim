@@ -66,19 +66,22 @@ def show_hierarchy_browser(df_boq, df_bim):
     with col2:
         level_candidates, _, _ = get_candidates_after_filter(df_boq, sel_building, None, None)
         levels_from = level_candidates if level_candidates else ['全部']
-        if st.session_state.get('h_level', ['全部']) != ['全部'] and st.session_state['h_level'][0] not in levels_from and '全部' not in st.session_state['h_level']:
+        cur_level = st.session_state.get('h_level', ['全部'])
+        if cur_level and '全部' not in cur_level and cur_level[0] not in levels_from:
             st.session_state['h_level'] = ['全部']
         sel_level = st.multiselect("📏 楼层", levels_from, key='h_level')
     with col3:
         _, unit_candidates, _ = get_candidates_after_filter(df_boq, sel_building, sel_level, None)
         units_from = unit_candidates if unit_candidates else ['全部']
-        if st.session_state.get('h_unit', ['全部']) != ['全部'] and st.session_state['h_unit'][0] not in units_from and '全部' not in st.session_state['h_unit']:
+        cur_unit = st.session_state.get('h_unit', ['全部'])
+        if cur_unit and '全部' not in cur_unit and cur_unit[0] not in units_from:
             st.session_state['h_unit'] = ['全部']
         sel_unit = st.multiselect("🚪 户号", units_from, key='h_unit')
     with col4:
         _, _, room_candidates = get_candidates_after_filter(df_boq, sel_building, sel_level, sel_unit)
         rooms_from = room_candidates if room_candidates else ['全部']
-        if st.session_state.get('h_room', ['全部']) != ['全部'] and st.session_state['h_room'][0] not in rooms_from and '全部' not in st.session_state['h_room']:
+        cur_room = st.session_state.get('h_room', ['全部'])
+        if cur_room and '全部' not in cur_room and cur_room[0] not in rooms_from:
             st.session_state['h_room'] = ['全部']
         sel_room = st.multiselect("🛁 房间", rooms_from, key='h_room')
 

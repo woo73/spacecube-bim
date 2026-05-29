@@ -9,7 +9,7 @@ def _find_building_column(df: pd.DataFrame) -> str | None:
             return c
     for c in df.columns:
         col_str = str(c).lower()
-        if '楼' in col_str or '栋' in col_str or 'building' in col_str:
+        if '楼栋' in col_str or '楼号' in col_str or '栋号' in col_str or '栋' in col_str or 'building' in col_str:
             return c
     return None
 
