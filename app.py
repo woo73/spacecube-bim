@@ -226,6 +226,13 @@ def main():
     ::-webkit-scrollbar-track { background: #0F172A; }
     ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
     ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Hierarchy fixed container */
+    .hierarchy-scroll {
+        max-height: 65vh; overflow-y: auto;
+        border: 1px solid #334155; border-radius: 10px;
+        padding: 1rem 1.2rem; background: rgba(15, 23, 42, 0.6);
+    }
     </style>
     """, unsafe_allow_html=True)
 
@@ -324,7 +331,9 @@ def main():
         st.markdown("### 📊 分层汇总浏览")
         st.caption("按楼栋 → 楼层 → 户 → 房间逐级筛选，可同时多选")
 
+        st.markdown('<div class="hierarchy-scroll">', unsafe_allow_html=True)
         show_hierarchy_browser(df_boq, df_bim_clean)
+        st.markdown('</div>', unsafe_allow_html=True)
 
         st.markdown("---")
         st.markdown("### 📄 平表视图")
