@@ -90,7 +90,7 @@ def show_hierarchy_browser(df_boq, df_bim):
 
     st.caption(f"📋 {len(df_filtered)} 条清单项  |  💰 合计 ¥{total_price:,.2f}")
 
-    header_cols = st.columns([5, 1.2, 1, 1, 2.5])
+    header_cols = st.columns([1.2, 1, 1, 1, 6])
     header_cols[0].markdown("**清单名称**")
     header_cols[1].markdown("**工程量**")
     header_cols[2].markdown("**单价**")
@@ -98,7 +98,7 @@ def show_hierarchy_browser(df_boq, df_bim):
     header_cols[4].markdown("**构件**")
 
     for _, row in df_filtered.iterrows():
-        cols = st.columns([5, 1.2, 1, 1, 2.5])
+        cols = st.columns([1.2, 1, 1, 1, 6])
         cols[0].write(row.get('清单名称', ''))
         cols[1].write(f"{row.get('工程量', '')} {row.get('单位', '')}")
         cols[2].write(f"¥{row.get('综合单价', 0):,.2f}")
