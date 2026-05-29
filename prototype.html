@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SpaceCube BIM算量中台 - 原型设计</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0b0f19;
+            --bg-secondary: #111827;
+            --bg-card: #1a1f2e;
+            --bg-hover: #232836;
+            --border-color: #2d3748;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --accent-blue: #3b82f6;
+            --accent-blue-hover: #2563eb;
+            --accent-cyan: #06b6d4;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --grid-color: rgba(59, 130, 246, 0.05);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        /* 蓝图网格背景 */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-image: 
+                linear-gradient(var(--grid-color) 1px, transparent 1px),
+                linear-gradient(90deg, var(--grid-color) 1px, transparent 1px);
+            background-size: 40px 40px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 24px 32px;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* 顶部导航 */
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 20px 0 32px;
+            border-bottom: 1px solid var(--border-color);
+            margin-bottom: 32px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .logo {
+            width: 48px;
+            height: 48px;
+            background: linear-gradient(135deg, var(--accent-blue) 0%, var(--accent-cyan) 100%);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            box-shadow: 0 0 30px rgba(59, 130, 246, 0.3);
+        }
+
+        .brand-text h1 {
+            font-size: 24px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            background: linear-gradient(135deg, #fff 0%, var(--accent-cyan) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .brand-text p {
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 12px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-primary {
+            background: var(--accent-blue);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: var(--accent-blue-hover);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 20px rgba(59, 130, 246, 0.4);
+        }
+
+        .btn-secondary {
+            background: var(--bg-card);
+            color: var(--text-primary);
+            border: 1px solid var(--border-color);
+        }
+
+        .btn-secondary:hover {
+            background: var(--bg-hover);
+            border-color: var(--accent-blue);
+        }
+
+        /* 数据上传区 */
+        .upload-section {
+            margin-bottom: 40px;
+        }
+
+        .section-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+
+        .section-title {
+            font-size: 18px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .section-title::before {
+            content: '';
+            width: 4px;
+            height: 20px;
+            background: linear-gradient(180deg, var(--accent-blue), var(--accent-cyan));
+            border-radius: 2px;
+        }
+
+        .upload-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+        }
+
+        .upload-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 24px;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .upload-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--accent-blue), var(--accent-cyan));
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .upload-card:hover {
+            border-color: var(--accent-blue);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+
+        .upload-card:hover::before {
+            opacity: 1;
+        }
+
+        .upload-card.completed {
+            border-color: var(--success);
+        }
+
+        .upload-card.completed::before {
+            background: var(--success);
+            opacity: 1;
+        }
+
+        .card-header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+
+        .card-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+        }
+
+        .card-icon.blue { background: rgba(59, 130, 246, 0.15); }
+        .card-icon.orange { background: rgba(245, 158, 11, 0.15); }
+        .card-icon.green { background: rgba(16, 185, 129, 0.15); }
+        .card-icon.purple { background: rgba(139, 92, 246, 0.15); }
+
+        .card-status {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        .status-pending {
+            background: rgba(245, 158, 11, 0.15);
+            color: var(--warning);
+        }
+
+        .status-done {
+            background: rgba(16, 185, 129, 0.15);
+            color: var(--success);
+        }
+
+        .card-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .card-desc {
+            font-size: 13px;
+            color: var(--text-secondary);
+            margin-bottom: 16px;
+        }
+
+        .card-file {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px;
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            margin-bottom: 16px;
+        }
+
+        .file-icon {
+            width: 36px;
+            height: 36px;
+            background: rgba(239, 68, 68, 0.15);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+        }
+
+        .file-info {
+            flex: 1;
+        }
+
+        .file-name {
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        .file-size {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .card-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn-sm {
+            padding: 8px 16px;
+            font-size: 13px;
+        }
+
+        /* 生成按钮区 */
+        .generate-section {
+            background: linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(6, 182, 212, 0.1) 100%);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            border-radius: 16px;
+            padding: 24px 32px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 40px;
+        }
+
+        .generate-info {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .generate-icon {
+            width: 56px;
+            height: 56px;
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            box-shadow: 0 4px 20px rgba(59, 130, 246, 0.3);
+        }
+
+        .generate-text h3 {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .generate-text p {
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+
+        .btn-generate {
+            padding: 14px 32px;
+            font-size: 15px;
+            font-weight: 600;
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
+            color: white;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .btn-generate:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 30px rgba(59, 130, 246, 0.5);
+        }
+
+        /* 表格区域 */
+        .table-section {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            overflow: hidden;
+            margin-bottom: 32px;
+        }
+
+        .table-header {
+            padding: 20px 24px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .table-title {
+            font-size: 16px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .table-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .filter-bar {
+            padding: 16px 24px;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .filter-select {
+            padding: 8px 16px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 13px;
+            cursor: pointer;
+            min-width: 140px;
+        }
+
+        .table-container {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        thead {
+            background: var(--bg-secondary);
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        th {
+            padding: 14px 16px;
+            text-align: left;
+            font-weight: 600;
+            color: var(--text-secondary);
+            border-bottom: 1px solid var(--border-color);
+            white-space: nowrap;
+        }
+
+        th:first-child {
+            padding-left: 24px;
+        }
+
+        th:last-child {
+            padding-right: 24px;
+        }
+
+        td {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-color);
+            color: var(--text-primary);
+        }
+
+        td:first-child {
+            padding-left: 24px;
+        }
+
+        td:last-child {
+            padding-right: 24px;
+        }
+
+        tr:hover {
+            background: var(--bg-hover);
+        }
+
+        tr:hover td:first-child {
+            border-left: 3px solid var(--accent-blue);
+            padding-left: 21px;
+        }
+
+        .tree-toggle {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 20px;
+            height: 20px;
+            margin-right: 8px;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: all 0.2s ease;
+        }
+
+        .tree-toggle:hover {
+            background: var(--bg-hover);
+        }
+
+        .tree-toggle.expanded {
+            transform: rotate(90deg);
+        }
+
+        .cell-number {
+            font-family: 'JetBrains Mono', monospace;
+            text-align: right;
+            color: var(--accent-cyan);
+        }
+
+        .cell-unit {
+            color: var(--text-muted);
+            font-size: 12px;
+            margin-left: 4px;
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        .badge-outline {
+            background: transparent;
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+        }
+
+        /* 平表视图 */
+        .flat-table th {
+            background: var(--bg-secondary);
+        }
+
+        .flat-table tr:nth-child(even) {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .highlight-row {
+            background: rgba(59, 130, 246, 0.1) !important;
+        }
+
+        .highlight-row td:first-child {
+            border-left: 3px solid var(--accent-blue);
+            padding-left: 21px;
+        }
+
+        /* 滚动条 */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg-secondary);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--text-muted);
+        }
+
+        /* 动画 */
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .upload-card {
+            animation: fadeIn 0.5s ease forwards;
+        }
+
+        .upload-card:nth-child(1) { animation-delay: 0.1s; }
+        .upload-card:nth-child(2) { animation-delay: 0.2s; }
+        .upload-card:nth-child(3) { animation-delay: 0.3s; }
+        .upload-card:nth-child(4) { animation-delay: 0.4s; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 顶部导航 -->
+        <header class="header">
+            <div class="brand">
+                <div class="logo">◆</div>
+                <div class="brand-text">
+                    <h1>SpaceCube BIM算量中台</h1>
+                    <p>智能工程量计算与管理平台</p>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button class="btn btn-secondary">📋 使用指南</button>
+                <button class="btn btn-secondary">⚙️ 设置</button>
+                <button class="btn btn-primary">👤 管理员</button>
+            </div>
+        </header>
+
+        <!-- 数据上传区 -->
+        <section class="upload-section">
+            <div class="section-header">
+                <h2 class="section-title">数据导入</h2>
+            </div>
+            <div class="upload-grid">
+                <!-- 表A -->
+                <div class="upload-card completed">
+                    <div class="card-header">
+                        <div class="card-icon blue">📊</div>
+                        <span class="card-status status-done">✓ 已上传</span>
+                    </div>
+                    <h3 class="card-title">表A: BIM构件明细表</h3>
+                    <p class="card-desc">上传Revit导出的构件明细表(Excel/CSV格式)</p>
+                    <div class="card-file">
+                        <div class="file-icon">📄</div>
+                        <div class="file-info">
+                            <div class="file-name">BIM构件明细表.xlsx</div>
+                            <div class="file-size">2.4 MB · 2024-01-15 14:30</div>
+                        </div>
+                    </div>
+                    <div class="card-actions">
+                        <button class="btn btn-secondary btn-sm">👁️ 预览</button>
+                        <button class="btn btn-primary btn-sm">🔄 重新上传</button>
+                    </div>
+                </div>
+
+                <!-- 表B -->
+                <div class="upload-card completed">
+                    <div class="card-header">
+                        <div class="card-icon orange">📋</div>
+                        <span class="card-status status-done">✓ 已上传</span>
+                    </div>
+                    <h3 class="card-title">表B: 材料表</h3>
+                    <p class="card-desc">上传材料编码与单价对照表</p>
+                    <div class="card-file">
+                        <div class="file-icon">📄</div>
+                        <div class="file-info">
+                            <div class="file-name">精装材料表.xlsx</div>
+                            <div class="file-size">856 KB · 2024-01-15 14:32</div>
+                        </div>
+                    </div>
+                    <div class="card-actions">
+                        <button class="btn btn-secondary btn-sm">👁️ 预览</button>
+                        <button class="btn btn-primary btn-sm">🔄 重新上传</button>
+                    </div>
+                </div>
+
+                <!-- 表C -->
+                <div class="upload-card completed">
+                    <div class="card-header">
+                        <div class="card-icon green">🔧</div>
+                        <span class="card-status status-done">✓ 已上传</span>
+                    </div>
+                    <h3 class="card-title">表C: 材料做法表</h3>
+                    <p class="card-desc">上传材料做法与工程量计算规则</p>
+                    <div class="card-file">
+                        <div class="file-icon">📄</div>
+                        <div class="file-info">
+                            <div class="file-name">材料做法表.xlsx</div>
+                            <div class="file-size">1.2 MB · 2024-01-15 14:35</div>
+                        </div>
+                    </div>
+                    <div class="card-actions">
+                        <button class="btn btn-secondary btn-sm">👁️ 预览</button>
+                        <button class="btn btn-primary btn-sm">🔄 重新上传</button>
+                    </div>
+                </div>
+
+                <!-- 表D -->
+                <div class="upload-card">
+                    <div class="card-header">
+                        <div class="card-icon purple">📐</div>
+                        <span class="card-status status-pending">○ 可选</span>
+                    </div>
+                    <h3 class="card-title">表D: 做法分类规则表 (可选)</h3>
+                    <p class="card-desc">上传自定义做法分类规则，用于特殊归类需求</p>
+                    <div class="card-actions">
+                        <button class="btn btn-primary btn-sm">📤 上传文件</button>
+                        <button class="btn btn-secondary btn-sm">📥 下载模板</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 生成按钮 -->
+        <section class="generate-section">
+            <div class="generate-info">
+                <div class="generate-icon">⚡</div>
+                <div class="generate-text">
+                    <h3>一键生成工程量清单</h3>
+                    <p>所有必需数据已就绪，点击生成完整的工程量计算结果</p>
+                </div>
+            </div>
+            <button class="btn-generate">
+                <span>🚀</span>
+                <span>生成工程量清单</span>
+            </button>
+        </section>
+
+        <!-- 分层汇总浏览 -->
+        <section class="table-section">
+            <div class="table-header">
+                <h3 class="table-title">📊 分层汇总浏览</h3>
+                <div class="table-actions">
+                    <button class="btn btn-secondary btn-sm">📥 导出Excel</button>
+                    <button class="btn btn-secondary btn-sm">🔄 刷新</button>
+                </div>
+            </div>
+            <div class="filter-bar">
+                <select class="filter-select">
+                    <option>🏢 全部楼栋</option>
+                    <option>1号楼</option>
+                    <option>2号楼</option>
+                </select>
+                <select class="filter-select">
+                    <option>📋 全部楼层</option>
+                    <option>地下层</option>
+                    <option>标准层</option>
+                </select>
+                <select class="filter-select">
+                    <option>🏠 全部户型</option>
+                    <option>A户型</option>
+                    <option>B户型</option>
+                </select>
+                <select class="filter-select">
+                    <option>📁 全部空间</option>
+                </select>
+            </div>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>清单名称</th>
+                            <th style="text-align: right;">工程量</th>
+                            <th style="text-align: right;">综合单价</th>
+                            <th style="text-align: right;">价格</th>
+                            <th>构件</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>
+                                <span class="tree-toggle expanded">▶</span>
+                                <strong>一层</strong>
+                            </td>
+                            <td class="cell-number">283.112<span class="cell-unit">m²</span></td>
+                            <td class="cell-number">¥0.00</td>
+                            <td class="cell-number">¥0.00</td>
+                            <td><span class="badge badge-outline">展开查看</span></td>
+                        </tr>
+                        <tr>
+                            <td style="padding-left: 48px;">
+                                <span class="tree-toggle">▶</span>
+                                于主卧
+                            </td>
+                            <td class="cell-number">16.192<span class="cell-unit">m²</span></td>
+                            <td class="cell-number">¥0.00</td>
+                            <td class="cell-number">¥0.00</td>
+                            <td><span class="badge badge-outline">明细</span></td>
+                        </tr>
+                        <tr>
+                            <td style="padding-left: 48px;">
+                                <span class="tree-toggle">▶</span>
+                                于主卫
+                            </td>
+                            <td class="cell-number">5.172<span class="cell-unit">m²</span></td>
+                            <td class="cell-number">¥0.00</td>
+                            <td class="cell-number">¥0.00</td>
+                            <td><span class="badge badge-outline">明细</span></td>
+                        </tr>
+                        <tr>
+                            <td style="padding-left: 48px;">
+                                <span class="tree-toggle expanded">▶</span>
+                                CT-05_瓷砖卫生间地面_800x800mm
+                            </td>
+                            <td class="cell-number">14.783<span class="cell-unit">m²</span></td>
+                            <td class="cell-number">¥0.00</td>
+                            <td class="cell-number">¥0.00</td>
+                            <td><span class="badge badge-outline">明细</span></td>
+                        </tr>
+                        <tr>
+                            <td style="padding-left: 72px;">
+                                于儿童房
+                            </td>
+                            <td class="cell-number">22.001<span class="cell-unit">m²</span></td>
+                            <td class="cell-number">¥0.00</td>
+                            <td class="cell-number">¥0.00</td>
+                            <td><span class="badge badge-outline">明细</span></td>
+                        </tr>
+                        <tr>
+                            <td style="padding-left: 72px;">
+                                于厨房
+                            </td>
+                            <td class="cell-number">16.987<span class="cell-unit">m²</span></td>
+                            <td class="cell-number">¥0.00</td>
+                            <td class="cell-number">¥0.00</td>
+                            <td><span class="badge badge-outline">明细</span></td>
+                        </tr>
+                        <tr>
+                            <td style="padding-left: 48px;">
+                                <span class="tree-toggle">▶</span>
+                                于客餐厅
+                            </td>
+                            <td class="cell-number">36.5<span class="cell-unit">m²</span></td>
+                            <td class="cell-number">¥0.00</td>
+                            <td class="cell-number">¥0.00</td>
+                            <td><span class="badge badge-outline">明细</span></td>
+                        </tr>
+                        <tr>
+                            <td style="padding-left: 48px;">
+                                <span class="tree-toggle">▶</span>
+                                于家政间
+                            </td>
+                            <td class="cell-number">11.074<span class="cell-unit">m²</span></td>
+                            <td class="cell-number">¥0.00</td>
+                            <td class="cell-number">¥0.00</td>
+                            <td><span class="badge badge-outline">明细</span></td>
+                        </tr>
+                        <tr>
+                            <td>
+                                <span class="tree-toggle">▶</span>
+                                <strong>二层</strong>
+                            </td>
+                            <td class="cell-number">146.548<span class="cell-unit">m²</span></td>
+                            <td class="cell-number">¥0.00</td>
+                            <td class="cell-number">¥0.00</td>
+                            <td><span class="badge badge-outline">展开查看</span></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 平表视图 -->
+        <section class="table-section">
+            <div class="table-header">
+                <h3 class="table-title">📋 平表视图 (完整列 + 高亮 + 下载)</h3>
+                <div class="table-actions">
+                    <button class="btn btn-secondary btn-sm">💾 保存视图</button>
+                    <button class="btn btn-secondary btn-sm">📥 导出Excel</button>
+                </div>
+            </div>
+            <div class="filter-bar">
+                <span style="color: var(--warning); font-size: 13px;">⚠️ 有 3 个材料做法在材料做法表中未找到匹配</span>
+            </div>
+            <div class="table-container">
+                <table class="flat-table">
+                    <thead>
+                        <tr>
+                            <th>行号</th>
+                            <th>楼栋</th>
+                            <th>楼层</th>
+                            <th>户型</th>
+                            <th>空间名称</th>
+                            <th>清单项描述</th>
+                            <th>工程量</th>
+                            <th>单位</th>
+                            <th>综合单价</th>
+                            <th>价格</th>
+                            <th>物料编码</th>
+                            <th>物料名称</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="highlight-row">
+                            <td>1</td>
+                            <td>1#</td>
+                            <td>一层</td>
+                            <td>A户型</td>
+                            <td>主卧</td>
+                            <td>地面铺装</td>
+                            <td class="cell-number">28.500</td>
+                            <td>m²</td>
+                            <td class="cell-number">156.00</td>
+                            <td class="cell-number">4,446.00</td>
+                            <td>M-001</td>
+                            <td>实木复合地板</td>
+                        </tr>
+                        <tr>
+                            <td>2</td>
+                            <td>1#</td>
+                            <td>一层</td>
+                            <td>A户型</td>
+                            <td>主卧</td>
+                            <td>墙面涂料</td>
+                            <td class="cell-number">45.200</td>
+                            <td>m²</td>
+                            <td class="cell-number">35.00</td>
+                            <td class="cell-number">1,582.00</td>
+                            <td>M-002</td>
+                            <td>环保乳胶漆</td>
+                        </tr>
+                        <tr class="highlight-row">
+                            <td>3</td>
+                            <td>1#</td>
+                            <td>一层</td>
+                            <td>A户型</td>
+                            <td>主卫</td>
+                            <td>地砖铺贴</td>
+                            <td class="cell-number">5.800</td>
+                            <td>m²</td>
+                            <td class="cell-number">128.00</td>
+                            <td class="cell-number">742.40</td>
+                            <td>M-003</td>
+                            <td>防滑瓷砖</td>
+                        </tr>
+                        <tr>
+                            <td>4</td>
+                            <td>1#</td>
+                            <td>一层</td>
+                            <td>A户型</td>
+                            <td>儿童房</td>
+                            <td>地面铺装</td>
+                            <td class="cell-number">22.001</td>
+                            <td>m²</td>
+                            <td class="cell-number">156.00</td>
+                            <td class="cell-number">3,432.16</td>
+                            <td>M-001</td>
+                            <td>实木复合地板</td>
+                        </tr>
+                        <tr>
+                            <td>5</td>
+                            <td>1#</td>
+                            <td>一层</td>
+                            <td>A户型</td>
+                            <td>厨房</td>
+                            <td>墙砖铺贴</td>
+                            <td class="cell-number">18.500</td>
+                            <td>m²</td>
+                            <td class="cell-number">95.00</td>
+                            <td class="cell-number">1,757.50</td>
+                            <td>M-004</td>
+                            <td>釉面砖</td>
+                        </tr>
+                        <tr>
+                            <td>6</td>
+                            <td>1#</td>
+                            <td>一层</td>
+                            <td>A户型</td>
+                            <td>客餐厅</td>
+                            <td>地面铺装</td>
+                            <td class="cell-number">36.500</td>
+                            <td>m²</td>
+                            <td class="cell-number">156.00</td>
+                            <td class="cell-number">5,694.00</td>
+                            <td>M-001</td>
+                            <td>实木复合地板</td>
+                        </tr>
+                        <tr>
+                            <td>7</td>
+                            <td>1#</td>
+                            <td>一层</td>
+                            <td>A户型</td>
+                            <td>家政间</td>
+                            <td>防水处理</td>
+                            <td class="cell-number">8.200</td>
+                            <td>m²</td>
+                            <td class="cell-number">45.00</td>
+                            <td class="cell-number">369.00</td>
+                            <td>M-005</td>
+                            <td>JS防水涂料</td>
+                        </tr>
+                        <tr>
+                            <td>8</td>
+                            <td>1#</td>
+                            <td>一层</td>
+                            <td>A户型</td>
+                            <td>阳台</td>
+                            <td>地砖铺贴</td>
+                            <td class="cell-number">6.500</td>
+                            <td>m²</td>
+                            <td class="cell-number">85.00</td>
+                            <td class="cell-number">552.50</td>
+                            <td>M-006</td>
+                            <td>户外防滑砖</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</body>
+</html>
