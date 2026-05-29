@@ -121,13 +121,122 @@ def show_hierarchy_browser(df_boq, df_bim):
 
 def main():
     st.set_page_config(page_title="SpaceCube BIM算量中台", page_icon="🧊", layout="wide")
-    st.title("🧊 SpaceCube BIM算量中台")
+
+    st.markdown("""
+    <style>
+    /* ---- Precision Engineering Theme ---- */
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@300;400;500;600;700&display=swap');
+
+    html, body, [class*="css"] {
+        font-family: 'Inter', -apple-system, sans-serif;
+    }
+    h1, h2, h3, h4 { font-weight: 600; letter-spacing: -0.02em; }
+    h1 { font-size: 1.75rem !important; color: #38BDF8 !important; }
+    h2 { font-size: 1.25rem !important; color: #E2E8F0 !important; border-bottom: 1px solid #334155; padding-bottom: 0.5rem; margin-bottom: 1rem; }
+    h3 { font-size: 1.05rem !important; color: #94A3B8 !important; }
+
+    /* Upload zone cards */
+    [data-testid="stFileUploader"] {
+        border: 2px dashed #334155 !important;
+        border-radius: 12px !important;
+        padding: 1.5rem !important;
+        background: rgba(30, 41, 59, 0.5) !important;
+        transition: border-color 0.3s ease, background 0.3s ease;
+    }
+    [data-testid="stFileUploader"]:hover {
+        border-color: #38BDF8 !important;
+        background: rgba(30, 41, 59, 0.8) !important;
+    }
+
+    /* Primary button */
+    .stButton > button {
+        background: linear-gradient(135deg, #38BDF8 0%, #0EA5E9 100%) !important;
+        color: #0F172A !important;
+        border: none !important;
+        border-radius: 10px !important;
+        padding: 0.7rem 2rem !important;
+        font-weight: 600 !important;
+        font-size: 1rem !important;
+        letter-spacing: 0.01em;
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+        box-shadow: 0 0 20px rgba(56, 189, 248, 0.25);
+    }
+    .stButton > button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 30px rgba(56, 189, 248, 0.45);
+    }
+    .stButton > button:active { transform: translateY(0); }
+
+    /* Download button - amber accent */
+    .stDownloadButton > button {
+        background: transparent !important;
+        border: 1.5px solid #F59E0B !important;
+        color: #F59E0B !important;
+        border-radius: 10px !important;
+        padding: 0.6rem 2rem !important;
+        font-weight: 600 !important;
+        transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+    .stDownloadButton > button:hover {
+        background: rgba(245, 158, 11, 0.12) !important;
+        box-shadow: 0 0 24px rgba(245, 158, 11, 0.25);
+    }
+
+    /* Expander styling */
+    [data-testid="stExpander"] {
+        border: 1px solid #334155 !important;
+        border-radius: 8px !important;
+        background: rgba(30, 41, 59, 0.4) !important;
+    }
+
+    /* Success / info / warning boxes */
+    [data-baseweb="notification"] {
+        border-radius: 8px !important;
+        border-left: 3px solid !important;
+    }
+
+    /* Dataframe tables */
+    [data-testid="stDataFrame"] {
+        border: 1px solid #334155 !important;
+        border-radius: 8px !important;
+        overflow: hidden;
+    }
+
+    /* Divider elegance */
+    hr {
+        border-color: #1E293B !important;
+        margin: 1.5rem 0 !important;
+    }
+
+    /* Multiselect tags */
+    [data-baseweb="tag"] {
+        background: #1E3A5F !important;
+        border-radius: 6px !important;
+        font-weight: 500;
+        font-size: 0.8rem;
+    }
+
+    /* Metric numbers use monospace */
+    .st-emotion-cache-1wmy9hl, .st-emotion-cache-1xarl3l {
+        font-family: 'JetBrains Mono', 'Cascadia Code', monospace;
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0F172A; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    </style>
+    """, unsafe_allow_html=True)
+
+    st.title("SpaceCube BIM 算量中台")
+    st.caption("Precision Engineering · Blueprint Studio · v1.0 MVP")
     st.markdown("---")
 
     col1, col2 = st.columns(2)
     with col1:
-        st.subheader("📐 表A: BIM构件明细表")
-        bim_file = st.file_uploader("上传 Revit 导出的构件明细表 (Excel多Sheet / CSV)", type=['xlsx', 'xls', 'csv'], key='bim')
+        st.markdown("#### ◈ 表 A · BIM 构件明细表")
+        bim_file = st.file_uploader("上传 Revit 导出的构件明细表 (Excel 多 Sheet / CSV)", type=['xlsx', 'xls', 'csv'], key='bim')
         if bim_file:
             with st.expander("🔍 预览 BIM 构件明细表", expanded=False):
                 bim_ext = bim_file.name.split('.')[-1].lower()
@@ -135,7 +244,7 @@ def main():
                 st.caption(f"共 {len(df_bim_preview)} 条  |  列数: {len(df_bim_preview.columns)}  |  列名: {', '.join(df_bim_preview.columns.tolist())}")
                 st.dataframe(df_bim_preview.head(200))
     with col2:
-        st.subheader("📦 表B: 材料表")
+        st.markdown("#### ◈ 表 B · 材料表")
         material_file = st.file_uploader("上传材料基础主数据", type=['xlsx', 'xls', 'csv'], key='material')
         if material_file:
             with st.expander("🔍 预览 材料表", expanded=False):
@@ -145,7 +254,7 @@ def main():
 
     col3, col4 = st.columns(2)
     with col3:
-        st.subheader("🔧 表C: 材料做法表")
+        st.markdown("#### ◈ 表 C · 材料做法表")
         method_file = st.file_uploader("上传分层做法字典", type=['xlsx', 'xls', 'csv'], key='method')
         if method_file:
             with st.expander("🔍 预览 材料做法表", expanded=False):
@@ -153,8 +262,8 @@ def main():
                 st.caption(f"共 {len(df_method_preview)} 条  |  列名: {', '.join(df_method_preview.columns.tolist())}")
                 st.dataframe(df_method_preview.head(200))
     with col4:
-        st.subheader("🏷️ 表D: 做法分类规则表 (可选)")
-        rule_file = st.file_uploader("上传编码/科目/品牌分类规则", type=['xlsx', 'xls', 'csv'], key='rule')
+        st.markdown("#### ◈ 表 D · 做法分类规则表")
+        rule_file = st.file_uploader("编码/科目/品牌分类 (选传)", type=['xlsx', 'xls', 'csv'], key='rule')
         if rule_file:
             with st.expander("🔍 预览 做法分类规则表", expanded=False):
                 df_rule_preview = read_uploaded_file(rule_file)
@@ -166,10 +275,10 @@ def main():
     required_uploaded = all([bim_file, material_file, method_file])
     if not required_uploaded:
         missing = []
-        if not bim_file: missing.append("BIM构件明细表")
+        if not bim_file: missing.append("BIM 构件明细表")
         if not material_file: missing.append("材料表")
         if not method_file: missing.append("材料做法表")
-        st.info(f"📋 请上传全部必传源表。当前缺失: {', '.join(missing)}")
+        st.info(f"上传全部必传源表以启用算量引擎。当前缺失: {', '.join(missing)}")
         return
 
     if st.button("🚀 一键生成工程量清单", type="primary", use_container_width=True):
@@ -204,7 +313,7 @@ def main():
         warnings = st.session_state['warnings']
         df_rule = st.session_state['df_rule']
 
-        st.success(f"✅ 工程量清单生成完毕！共生成 {len(df_boq)} 条清单项。")
+        st.success(f"✅ 已生成 {len(df_boq)} 条清单项，覆盖 {df_boq['楼栋'].nunique() if '楼栋' in df_boq.columns else 0} 栋 / {df_boq['标高'].nunique() if '标高' in df_boq.columns else 0} 层 / {df_boq['户号'].nunique() if '户号' in df_boq.columns else 0} 户")
 
         if warnings:
             with st.expander("👀 查看数据校验提示 (点击展开)"):
@@ -212,12 +321,14 @@ def main():
                     st.warning(w)
 
         st.markdown("---")
-        st.subheader("📊 分层汇总浏览")
+        st.markdown("### 📊 分层汇总浏览")
+        st.caption("按楼栋 → 楼层 → 户 → 房间逐级筛选，可同时多选")
 
         show_hierarchy_browser(df_boq, df_bim_clean)
 
         st.markdown("---")
-        st.subheader("📄 平表视图（完整列 + 高亮 + 下载）")
+        st.markdown("### 📄 平表视图")
+        st.caption("完整 25 列 · 冲突高亮 · Excel 导出")
 
         unmatched = df_joined[df_joined['做法名称'].isna() & (df_joined['材料做法'].notna())]
         if len(unmatched) > 0:
