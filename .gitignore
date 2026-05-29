@@ -1,16 +1,14 @@
-# Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
 *$py.class
 
-# Virtual environments
 venv/
 env/
 ENV/
 .venv/
 
-# Streamlit specific
-.streamlit/
+# Streamlit
+# Theme config is deliberately tracked for consistent styling across environments
 
 # OS generated files
 .DS_Store
