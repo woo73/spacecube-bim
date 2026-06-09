@@ -219,6 +219,11 @@ def generate_boq_dataframe(df_joined: pd.DataFrame, quantity_cols: list) -> pd.D
     df_out['做法'] = df_joined.get('材料做法', pd.Series('', index=df_joined.index))
     df_out['是否标准清单'] = '是'
 
+    # Hidden trace keys for hierarchy browser component drill-down.
+    df_out['__trace_room'] = room_series
+    df_out['__trace_family'] = df_joined.get('族名称', pd.Series('', index=df_joined.index))
+    df_out['__trace_practice'] = df_joined.get('材料做法', pd.Series('', index=df_joined.index))
+
     return df_out
 
 
@@ -273,10 +278,28 @@ def get_candidates_after_filter(df_boq: pd.DataFrame, sel_building, sel_level, s
 
 
 def get_components_for_row(df_bim: pd.DataFrame, boq_row: pd.Series, room_col_name: str) -> pd.DataFrame:
+    building_col = _find_building_column(df_bim)
+    level_col = _find_level_column(df_bim)
+    unit_col = _find_unit_column(df_bim)
+    bim_room_col = _find_room_column(df_bim)
+
     mask = pd.Series(True, index=df_bim.index)
-    for key in ['楼栋', '标高', '户号', '族名称', '材料做法']:
-        if key in df_bim.columns and key in boq_row.index:
-            mask = mask & (df_bim[key] == boq_row[key])
-    if room_col_name in df_bim.columns and room_col_name in boq_row.index:
-        mask = mask & (df_bim[room_col_name] == boq_row[room_col_name])
+
+    field_pairs = [
+        (building_col, boq_row.get('楼栋', '')),
+        (level_col, boq_row.get('标高', '')),
+        (unit_col, boq_row.get('户号', '')),
+        ('族名称', boq_row.get('__trace_family', '')),
+        ('材料做法', boq_row.get('__trace_practice', '')),
+        (bim_room_col or room_col_name, boq_row.get('__trace_room', '')),
+    ]
+
+    for src_col, target_value in field_pairs:
+        if not src_col or src_col not in df_bim.columns:
+            continue
+        target_text = '' if pd.isna(target_value) else str(target_value).strip()
+        if target_text == '':
+            continue
+        mask = mask & (df_bim[src_col].fillna('').astype(str).str.strip() == target_text)
+
     return df_bim[mask]
