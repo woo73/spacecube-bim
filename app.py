@@ -9,6 +9,27 @@ from core.rule_engine import (
 from core.exporter import reorder_and_clean, to_excel_bytes
 
 
+def check_password():
+    """Simple password gate for shared testing environment."""
+    if st.session_state.get("password_correct"):
+        return
+
+    st.markdown(
+        "<div style='text-align:center;padding:80px 0 24px'>"
+        "<h1 style='font-size:2rem'>🔒 SpaceCube BIM 算量中台</h1>"
+        "<p style='color:#94A3B8'>请输入访问密码</p></div>",
+        unsafe_allow_html=True,
+    )
+    pwd = st.text_input("密码", type="password", label_visibility="collapsed")
+    if pwd:
+        if pwd == st.secrets["APP_PASSWORD"]:
+            st.session_state.password_correct = True
+            st.rerun()
+        else:
+            st.error("密码错误，请重试")
+    st.stop()
+
+
 def read_uploaded_file(uploaded_file):
     if uploaded_file is None:
         return None
@@ -127,6 +148,7 @@ def show_hierarchy_browser(df_boq, df_bim):
 
 def main():
     st.set_page_config(page_title="SpaceCube BIM算量中台", page_icon="🧊", layout="wide")
+    check_password()
 
     st.markdown("""
     <style>
